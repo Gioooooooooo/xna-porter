@@ -174,7 +174,10 @@ def stage_scan(args, g):
     r = package.scan(ex["root"], args.work, prof or {}, xex_tool, args.assembly, log)
     if prof is None and args.profile == "auto":
         prof = profiles.match(ex.get("package"), r["entry"])
-    settings = profiles.resolve(prof, ex.get("package"), r["entry"])
+    info = ex.get("package")
+    if not info and r.get("gameinfo_title"):
+        info = {"display_name": r["gameinfo_title"]}      # extracted XBLIG folder: GameInfo.xml
+    settings = profiles.resolve(prof, info, r["entry"])
     g.d["scan"] = r
     g.d["settings"] = settings
     g.save()
@@ -468,10 +471,13 @@ def stage_package(args, g):
             if not args.no_pkg:
                 pkg = os.path.join(args.work, "ps3", "%s.pkg" % st["content_id"])
                 t = time.time()
+                # no shell variables in the command: wsl.exe expands them with the Windows PATH
+                ps3bin = "/usr/local/ps3dev/bin/"
+                gn = pkg[:-4] + ".gnpdrm.pkg"
                 run(["wsl", "-d", args.distro, "-u", "root", "--", "bash", "-c",
-                     "export PATH=/usr/local/ps3dev/bin:$PATH; pkg --contentid %s '%s/' '%s' && cp -f '%s' '%s' && package_finalize '%s'" % (
-                         st["content_id"], wsl_path(root), wsl_path(pkg), wsl_path(pkg),
-                         wsl_path(pkg[:-4] + ".gnpdrm.pkg"), wsl_path(pkg[:-4] + ".gnpdrm.pkg"))],
+                     "%spkg --contentid %s '%s/' '%s' && cp -f '%s' '%s' && %spackage_finalize '%s'" % (
+                         ps3bin, st["content_id"], wsl_path(root), wsl_path(pkg), wsl_path(pkg),
+                         wsl_path(gn), ps3bin, wsl_path(gn))],
                     log_to=os.path.join(args.work, "ps3", "pkg.log"))
                 pkgs = {"pkg": pkg, "gnpdrm_pkg": pkg[:-4] + ".gnpdrm.pkg"}
                 log("%s (%.1f MB, %.0f s) and %s" % (pkg, os.path.getsize(pkg) / 1048576.0, time.time() - t,
@@ -491,9 +497,13 @@ def stage_install(args, g):
     log("== install: RPCS3 dev_hdd0")
     src = g.need("package", "install")["ps3"]["dir"]
     dst = os.path.join(rpcs3_dir(args), "dev_hdd0", "game", st["ps3_title_id"])
-    n = sync_tree(src, dst)
+    own = {"param.sfo", "icon0.png", os.path.join("usrdir", "eboot.bin")}
+    n = sync_tree(src, dst, exclude=lambda rel, is_dir: rel.lower() in own)
     for f in ("PARAM.SFO", "ICON0.PNG", os.path.join("USRDIR", "EBOOT.BIN")):
-        shutil.copy2(os.path.join(src, f), os.path.join(dst, f))     # never a hard link into RPCS3's tree for these
+        d = os.path.join(dst, f)                 # copies, not hard links: RPCS3 may lock these
+        if os.path.exists(d):
+            os.remove(d)
+        shutil.copy2(os.path.join(src, f), d)
     log("installed %s (%d files new or changed)" % (dst, n))
     g.d["install"] = {"ps3": dst}
     g.save()
@@ -643,19 +653,32 @@ def run_ps3(args, g, text, name):
             rc = "timeout"
             break
         time.sleep(5)
-    time.sleep(3)
-    for f, dst in ((game_log, "xna_log.txt"), (os.path.join(rp, "log", "TTY.log"), "TTY.log"),
-                   (os.path.join(rp, "log", "RPCS3.log"), "RPCS3.log")):
-        if os.path.exists(f):
-            shutil.copy2(f, os.path.join(rd, dst))
+    # copy RPCS3's logs at once: another RPCS3 started after this one truncates them
+    for f, dst in ((os.path.join(rp, "log", "TTY.log"), "TTY.log"), (os.path.join(rp, "log", "RPCS3.log"), "RPCS3.log"),
+                   (game_log, "xna_log.txt")):
+        for _ in range(5):
+            try:
+                if os.path.exists(f):
+                    shutil.copy2(f, os.path.join(rd, dst))
+                break
+            except OSError:
+                time.sleep(1)
     os.remove(os.path.join(usr, "xna_autotest.txt"))
     shots = collect_shots(os.path.join(usr, "shots"), rd)
-    text_log = ""
+    text_log = tty = ""
     if os.path.exists(os.path.join(rd, "xna_log.txt")):
         with open(os.path.join(rd, "xna_log.txt"), encoding="utf-8", errors="replace") as f:
             text_log = f.read()
+    if os.path.exists(os.path.join(rd, "TTY.log")):
+        with open(os.path.join(rd, "TTY.log"), encoding="utf-8", errors="replace") as f:
+            tty = f.read()
     log("RPCS3 %s after %.0f s, %d screenshots -> %s" % (rc, time.time() - t, len(shots), rd))
-    ok = check_expect(args, g, text_log) and "cil2c: exit code 0" in text_log
+    # finished: the runtime's end marker on the TTY, or the game loop's exit line in the run log
+    # and RPCS3 closing by itself with exit code 0 (the TTY log is written late)
+    finished = "cil2c: exit code 0" in tty or (rc == 0 and "xna: Game.Run: exit after" in text_log)
+    log("  program end: %s" % ("cil2c: exit code 0 (TTY)" if "cil2c: exit code 0" in tty else
+                               "game loop left, RPCS3 exit code 0" if finished else "NOT SEEN"))
+    ok = check_expect(args, g, text_log + tty) and finished
     g.d.setdefault("runs", []).append({"target": "ps3", "name": name, "dir": rd, "exit": rc, "ok": ok})
     g.save()
     return ok

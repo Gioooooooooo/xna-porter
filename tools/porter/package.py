@@ -261,8 +261,22 @@ def scan(root: str, work: str, profile: dict, xex_tool: str, extra_assemblies, l
     if not os.path.isabs(src):
         game_root = os.path.join(root, os.path.dirname(src))
 
+    # Xbox Live Indie Game packages carry GameInfo.xml (XNA Game Studio's game metadata)
+    gameinfo_title = None
+    for d in (game_root, root):
+        gi = os.path.join(d, "GameInfo.xml")
+        if os.path.isfile(gi):
+            import html
+            import re
+            with open(gi, encoding="utf-8", errors="replace") as f:
+                m = re.search(r"<TitleName>(.*?)</TitleName>", f.read(), re.S)
+            if m:
+                gameinfo_title = html.unescape(m.group(1)).strip()
+                break
+
     result = {
         "entry": entry["name"],
+        "gameinfo_title": gameinfo_title,
         "assemblies": [{"name": a["name"], "file": a["file"], "source": a["source"], **a["info"].to_json()} for a in order],
         "unused_assemblies": [a["name"] for a in found if a["name"].lower() not in seen],
         "missing_references": sorted(missing),
