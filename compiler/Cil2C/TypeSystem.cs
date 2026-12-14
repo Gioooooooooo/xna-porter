@@ -388,7 +388,7 @@ public sealed class TypeSystem
 
     // ---- custom attributes / constants ----
 
-    static string AttrTypeName(MetadataReader r, EntityHandle ctor)
+    internal static string AttrTypeName(MetadataReader r, EntityHandle ctor)
     {
         EntityHandle parent;
         if (ctor.Kind == HandleKind.MethodDefinition) parent = r.GetMethodDefinition((MethodDefinitionHandle)ctor).GetDeclaringType();

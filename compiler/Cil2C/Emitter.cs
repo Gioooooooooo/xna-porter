@@ -32,7 +32,8 @@ public sealed partial class Compiler
             }
             bool arraysChanged = EnableArrayInterfaces();
             bool gvmsChanged = ResolveGvms();
-            if (!arraysChanged && !gvmsChanged && pending.Count == 0 && before == mentionedOrder.Count + tdOrder.Count + methodOrder.Count + thunkOrder.Count) break;
+            bool reflChanged = ResolveReflection();
+            if (!arraysChanged && !gvmsChanged && !reflChanged && pending.Count == 0 && before == mentionedOrder.Count + tdOrder.Count + methodOrder.Count + thunkOrder.Count) break;
         }
     }
 
@@ -239,6 +240,7 @@ public sealed partial class Compiler
         }
 
         EmitTypeDescriptors(d);
+        EmitReflection(d);
         EmitGlue(d);
         emitting = false;
         if (Split) files[baseName + "_data.c"] = d.ToString();

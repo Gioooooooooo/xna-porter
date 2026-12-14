@@ -297,6 +297,7 @@ public sealed partial class MethodCompiler
                         // typeof(T): a System.RuntimeTypeHandle whose `value` is the address of T's
                         // type descriptor (System.Type.GetTypeFromHandle reads the name from it).
                         var tt = TypeTok(ins);
+                        C.NoteTypeToken(tt);
                         var rth = TS.CorlibType("System.RuntimeTypeHandle");
                         var vf = rth.Def.Fields.FirstOrDefault(f => f.Name == "value" && !f.IsStatic)
                             ?? throw new CompileError("the corlib's System.RuntimeTypeHandle has no field `value`");

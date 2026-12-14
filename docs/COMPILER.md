@@ -379,11 +379,26 @@ from the title folder), minimal reflection (`Type` with its type descriptor for 
 `BinaryReader`/`BinaryWriter`/UTF-8 `Encoding`, text readers and writers (`StreamReader` reads the
 whole stream on first use), `Directory`/`DirectoryInfo`/`FileInfo` (`runtime/cil_io.c`: Win32 CRT,
 POSIX or lv2 `sysLv2Fs*`), `IsolatedStorageFile` (the folder `IsolatedStorage` in the title
-folder), `System.Xml` `XmlReader`/`XmlWriter` (no DTDs, no namespace processing),
+folder), `System.Xml` `XmlReader`/`XmlWriter` (no DTDs, no namespace processing), `XmlSerializer`
+(see Serialization metadata below),
 `Environment` (`OSVersion` reports `PlatformID.Xbox`, so ported games keep their Xbox code paths),
-`GC`, and the attributes the game's metadata carries. Not there: `XmlSerializer` (needs field and
-property reflection), `Type.GetType(string)`/`Activator.CreateInstance(Type)` (no name-to-type
-table), `IAsyncResult.AsyncWaitHandle`.
+`GC`, and the attributes the game's metadata carries. Not there: `Type.GetType(string)`/
+`Activator.CreateInstance(Type)` (no name-to-type table), `IAsyncResult.AsyncWaitHandle` (the XNA
+layer's `CompletedAsyncResult` would have to implement it).
+
+### Serialization metadata (`compiler/Cil2C/Reflection.cs`)
+
+The runtime keeps no general reflection data. When the program calls into the corlib's
+`XmlSerializer`, every type the program names with `ldtoken` (`typeof`) gets an entry in the
+generated `cil_reflect_table`, and so do the types of its serializable members, transitively:
+its XML name (`[XmlRoot]`, `ArrayOfX` for `List<X>`/`X[]`), a creator (`new T()` when there is a
+public parameterless constructor) and, per member, a getter and a setter thunk that copy the
+value through a pointer to its C storage type. Members are public non-readonly instance fields,
+then public read/write properties, base class members first (the order .NET writes them);
+`[XmlIgnore]` is skipped, `[XmlElement]`/`[XmlAttribute]` names are used. `List<T>` entries carry
+Add/Count/indexer thunks. The C side (`cil_reflect_*` in `runtime/cil_runtime.c`) boxes and
+unboxes values by type descriptor; `bcl/corlib/XmlSerializer.cs` writes and reads the XML
+(output identical to .NET's, test 25). A program without `XmlSerializer` gets an empty table.
 
 ## Tests (`tests/cil2c`)
 
@@ -394,7 +409,7 @@ native program with `CIL2C_GC_THRESHOLD=262144` and compares stdout and exit cod
 C# language version 12: C# 13 turns `params` calls into `params ReadOnlySpan<T>` overloads
 backed by `[InlineArray]` structs, which cil2c does not lay out yet (the game is C# 3).
 
-Result on 2026-12-14: **48/48 passed** (24 programs x 2 configurations).
+Result on 2026-12-14: **50/50 passed** (25 programs x 2 configurations).
 
 | Test | Covers |
 | --- | --- |
@@ -422,6 +437,7 @@ Result on 2026-12-14: **48/48 passed** (24 programs x 2 configurations).
 | 22_generic_virtual | generic virtual methods: overrides at several levels, `new virtual` hiding, base calls, generic interface methods on classes and structs (boxed, constrained), explicit implementations, delegates (`ldvirtftn`), a `Load<T>` override |
 | 23_bcl_more | corlib members of the sample corpus: TimeSpan/DateTime arithmetic, `Enum.CompareTo/Parse/IsDefined`, `Array.Clone`/`Reverse(Array)`, `AsReadOnly`, Queue/Stack from collections, `String.Compare` with `StringComparison`, StreamReader/StreamWriter/StringReader/StringWriter, directories and file listing, a class with a destructor |
 | 24_xml | `XmlWriter` (declaration, BOM, escaping, empty elements, indentation) and `XmlReader` (ReadStartElement/ReadElementString/ReadElementContentAsString/Skip, attributes, comments, CDATA, entities, error cases) |
+| 25_xml_serializer | `XmlSerializer`: fields and properties of primitives, strings, enums, nested classes and structs, `List<T>` and arrays, `[XmlIgnore]`/`[XmlElement]`/`[XmlAttribute]`, base class members, streams and `XmlWriter`/`XmlReader`, unknown and missing elements, `List<T>` as the root, a wrong root element |
 
 ## PS3
 

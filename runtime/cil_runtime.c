@@ -909,3 +909,135 @@ uint8_t cil_enum_has_value(intptr_t td, int64_t value)
     for (i = 0; i < t->n_enum; i++) if (t->enum_values[i] == value) return 1;
     return 0;
 }
+/* ------------------------------------------------------------------ serialization metadata (XmlSerializer) */
+
+static int td_is_value(const cil_type* t) { return (t->flags & CIL_TF_VALUETYPE) != 0; }
+
+/* the C value at p (storage of type t) as an object: references as they are, values boxed */
+static cil_object* box_from(const cil_type* t, const void* p)
+{
+    cil_object* b;
+    if (!td_is_value(t)) return *(cil_object* const*)p;
+    b = (cil_object*)cil_gc_alloc(t, ((size_t)t->box_offset + t->size + 7u) & ~(size_t)7u);
+    memcpy((char*)b + t->box_offset, p, t->size);
+    return b;
+}
+
+/* stores object v into storage p of type t (null unboxes to a zero value) */
+static void unbox_to(const cil_type* t, void* p, cil_object* v)
+{
+    if (!td_is_value(t)) {
+        if (v && !cil_is_assignable(v->type, t)) cil_throw_kind(CIL_EX_INVALIDCAST);
+        *(cil_object**)p = v;
+        return;
+    }
+    if (!v) { memset(p, 0, t->size); return; }
+    if (v->type != t) cil_throw_kind(CIL_EX_INVALIDCAST);
+    memcpy(p, (char*)v + t->box_offset, t->size);
+}
+
+static void* self_of(const cil_reflect* r, cil_object* obj)
+{
+    cil_nullchk(obj);
+    return td_is_value(r->type) ? (void*)((char*)obj + r->type->box_offset) : (void*)obj;
+}
+
+intptr_t cil_reflect_find(intptr_t td)
+{
+    uint32_t i;
+    for (i = 0; i < cil_reflect_count; i++)
+        if ((intptr_t)cil_reflect_table[i].type == td) return (intptr_t)&cil_reflect_table[i];
+    return 0;
+}
+
+int32_t cil_reflect_member_count(intptr_t r) { return (int32_t)((const cil_reflect*)r)->n_members; }
+cil_string* cil_reflect_member_name(intptr_t r, int32_t i) { return cil_string_from_utf8(((const cil_reflect*)r)->members[i].name); }
+intptr_t cil_reflect_member_type(intptr_t r, int32_t i) { return (intptr_t)((const cil_reflect*)r)->members[i].type; }
+int32_t cil_reflect_member_flags(intptr_t r, int32_t i) { return (int32_t)((const cil_reflect*)r)->members[i].flags; }
+cil_string* cil_reflect_xml_name(intptr_t r) { return cil_string_from_utf8(((const cil_reflect*)r)->xml_name); }
+intptr_t cil_reflect_item_type(intptr_t r) { return (intptr_t)((const cil_reflect*)r)->item; }
+
+cil_object* cil_reflect_get(intptr_t r, int32_t i, cil_object* obj)
+{
+    const cil_reflect_member* m = &((const cil_reflect*)r)->members[i];
+    union { int64_t i[32]; double d; void* p; } small;   /* on the stack: scanned by the collector */
+    void* buf = m->type->size <= sizeof small || !td_is_value(m->type) ? (void*)&small : malloc(m->type->size);
+    cil_object* res;
+    if (!buf) cil_throw_kind(CIL_EX_OUTOFMEMORY);
+    m->get(self_of((const cil_reflect*)r, obj), buf);
+    res = box_from(m->type, buf);
+    if (buf != (void*)&small) free(buf);
+    return res;
+}
+
+void cil_reflect_set(intptr_t r, int32_t i, cil_object* obj, cil_object* value)
+{
+    const cil_reflect_member* m = &((const cil_reflect*)r)->members[i];
+    union { int64_t i[32]; double d; void* p; } small;   /* on the stack: scanned by the collector */
+    void* buf = m->type->size <= sizeof small || !td_is_value(m->type) ? (void*)&small : malloc(m->type->size);
+    if (!buf) cil_throw_kind(CIL_EX_OUTOFMEMORY);
+    unbox_to(m->type, buf, value);
+    m->set(self_of((const cil_reflect*)r, obj), buf);
+    if (buf != (void*)&small) free(buf);
+}
+
+cil_object* cil_reflect_create(intptr_t r)
+{
+    const cil_reflect* e = (const cil_reflect*)r;
+    if (td_is_value(e->type)) return cil_box_zero((intptr_t)e->type);
+    if (!e->create) return NULL;
+    return (cil_object*)e->create();
+}
+
+int32_t cil_reflect_list_count(intptr_t r, cil_object* list) { return ((const cil_reflect*)r)->count(cil_nullchk(list)); }
+
+cil_object* cil_reflect_list_get(intptr_t r, cil_object* list, int32_t i)
+{
+    const cil_reflect* e = (const cil_reflect*)r;
+    union { int64_t i[32]; double d; void* p; } small;   /* on the stack: scanned by the collector */
+    void* buf = e->item->size <= sizeof small || !td_is_value(e->item) ? (void*)&small : malloc(e->item->size);
+    cil_object* res;
+    if (!buf) cil_throw_kind(CIL_EX_OUTOFMEMORY);
+    e->get_item(cil_nullchk(list), i, buf);
+    res = box_from(e->item, buf);
+    if (buf != (void*)&small) free(buf);
+    return res;
+}
+
+void cil_reflect_list_add(intptr_t r, cil_object* list, cil_object* item)
+{
+    const cil_reflect* e = (const cil_reflect*)r;
+    union { int64_t i[32]; double d; void* p; } small;   /* on the stack: scanned by the collector */
+    void* buf = e->item->size <= sizeof small || !td_is_value(e->item) ? (void*)&small : malloc(e->item->size);
+    if (!buf) cil_throw_kind(CIL_EX_OUTOFMEMORY);
+    unbox_to(e->item, buf, item);
+    e->add(cil_nullchk(list), buf);
+    if (buf != (void*)&small) free(buf);
+}
+
+cil_object* cil_box_zero(intptr_t td)
+{
+    const cil_type* t = (const cil_type*)td;
+    return (cil_object*)cil_gc_alloc(t, ((size_t)t->box_offset + t->size + 7u) & ~(size_t)7u);
+}
+
+uint32_t cil_type_flags(intptr_t td) { return ((const cil_type*)cil_nullchk((void*)td))->flags; }
+intptr_t cil_type_element(intptr_t td) { return (intptr_t)((const cil_type*)cil_nullchk((void*)td))->element; }
+
+cil_array* cil_reflect_new_array(intptr_t arrtd, int32_t n) { return cil_new_array((const cil_type*)arrtd, n); }
+
+cil_object* cil_array_get_boxed(cil_array* a, int32_t i)
+{
+    const cil_type* t = ((cil_object*)cil_nullchk(a))->type;
+    if ((uint32_t)i >= (uint32_t)a->length) cil_throw_kind(CIL_EX_INDEX);
+    if (t->flags & CIL_TF_ELEM_REF) return ((cil_object**)CIL_ARRAY_ELEMS(a))[i];
+    return box_from(t->element, (char*)CIL_ARRAY_ELEMS(a) + (size_t)i * t->size);
+}
+
+void cil_array_set_boxed(cil_array* a, int32_t i, cil_object* v)
+{
+    const cil_type* t = ((cil_object*)cil_nullchk(a))->type;
+    if ((uint32_t)i >= (uint32_t)a->length) cil_throw_kind(CIL_EX_INDEX);
+    if (t->flags & CIL_TF_ELEM_REF) { cil_stelem_ref(a, i, v); return; }
+    unbox_to(t->element, (char*)CIL_ARRAY_ELEMS(a) + (size_t)i * t->size, v);
+}
