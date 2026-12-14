@@ -58,16 +58,15 @@ namespace Microsoft.Xna.Framework.Input.Touch
     public struct TouchCollection : IList<TouchLocation>
     {
         private TouchLocation[] locations;
-        private bool connected;
 
         public TouchCollection(TouchLocation[] touches)
         {
             if (touches == null) throw new ArgumentNullException("touches");
             locations = touches;
-            connected = true;
         }
 
-        public bool IsConnected { get { return connected; } }
+        /// <summary>Whether a touch panel exists: never on the Xbox 360 or the PS3.</summary>
+        public bool IsConnected { get { return false; } }
         public int Count { get { return locations == null ? 0 : locations.Length; } }
         public bool IsReadOnly { get { return true; } }
         public TouchLocation this[int index]

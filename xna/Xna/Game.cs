@@ -435,11 +435,12 @@ namespace Microsoft.Xna.Framework
     {
         private readonly Game game;
         private GraphicsDevice device;
-        private int width = 1280, height = 720;
+        // XNA's defaults; the 360 (and cmgfx) scale the back buffer to the display
+        private int width = DefaultBackBufferWidth, height = DefaultBackBufferHeight;
         private bool vsync = true;
 
-        public const int DefaultBackBufferWidth = 800;
-        public const int DefaultBackBufferHeight = 480;
+        public static readonly int DefaultBackBufferWidth = 800;
+        public static readonly int DefaultBackBufferHeight = 480;
 
         public GraphicsDeviceManager(Game game)
         {
@@ -483,7 +484,7 @@ namespace Microsoft.Xna.Framework
             if (DeviceCreated != null) DeviceCreated(this, EventArgs.Empty);
         }
 
-        /// <summary>The native back buffer is created once (1280x720, what the game asks for); later
+        /// <summary>The native back buffer is created once (at the preferred size when the device is created); later
         /// changes only update the managed view of it.</summary>
         public void ApplyChanges()
         {

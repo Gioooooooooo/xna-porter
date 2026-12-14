@@ -54,6 +54,7 @@ KNOWN = {
     "Matrix.ToString": "XNA 4.0 wraps the four rows in '{ ... }'; FNA does not",
     "Sphere.FromPoints": "XNA 4.0 grows the sphere from the extreme points along the axes (Ritter); FNA's algorithm differs",
     "Frustum.Intersects.ray": "FNA returns null whenever the ray starts outside the frustum; XNA 4.0 clips the ray against the six planes",
+    "Touch.readonly": "XNA 4.0's TouchCollection is read-only (Add throws NotSupportedException); FNA's can be modified",
 }
 
 

@@ -29,6 +29,9 @@ $corpus = Get-Content (Join-Path $PSScriptRoot 'corpus.json') -Raw | ConvertFrom
 $fx = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319'
 $csc = Join-Path $fx 'csc.exe'
 if (-not (Test-Path $csc)) { throw ".NET Framework 4 csc.exe not found at $csc" }
+# ResGen (.resx -> .resources) from the Windows SDK's .NET Framework tools, when installed
+$resgen = Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} 'Microsoft SDKs\Windows') -Recurse -Filter ResGen.exe -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -notmatch '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
 $refAsm = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.0'
 
 # XNA Framework 4.0 assemblies from the GAC (XNA Framework Redistributable 4.0)
@@ -127,6 +130,18 @@ foreach ($g in $games) {
         }
         foreach ($c in ($x | Select-Xml '//m:Compile/@Include' -Namespace $ns)) {
             $rsp.Add("`"$([IO.Path]::GetFullPath((Join-Path $projDir $c.Node.Value)))`"")
+        }
+        # .resx files become embedded .resources named <RootNamespace>.<folder.>name.resources, as MSBuild names them
+        $rootNs = ($x | Select-Xml '//m:PropertyGroup/m:RootNamespace' -Namespace $ns | Select-Object -First 1).Node.InnerText
+        foreach ($r in ($x | Select-Xml '//m:EmbeddedResource/@Include' -Namespace $ns)) {
+            $rel = $r.Node.Value
+            if ($rel -notmatch '\.resx$') { continue }
+            if (-not $resgen) { Write-Host "  ($($g.id): ResGen.exe not found, $rel not embedded)"; continue }
+            $logical = (@($rootNs) + ($rel -replace '\.resx$', '' -split '[\\/]')) -join '.'
+            $resOut = Join-Path $out "$logical.resources"
+            & $resgen /useSourcePath ([IO.Path]::GetFullPath((Join-Path $projDir $rel))) $resOut | Out-Null
+            if ($LASTEXITCODE) { throw "ResGen $rel failed" }
+            $rsp.Add("/resource:`"$resOut`",$logical.resources")
         }
         $rspFile = Join-Path $out "$asmName.rsp"
         [IO.File]::WriteAllLines($rspFile, $rsp)

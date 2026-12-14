@@ -9,6 +9,7 @@ folder outside the repository (`..\cm360-work\xp-coverage\games` by default).
 | --- | --- |
 | `build_corpus.ps1` | fetches the open-source games (sparse git clone at a pinned commit) and compiles them |
 | `coverage.ps1` | runs `cilsurface coverage` over the corpus and regenerates [`docs/API-COVERAGE.md`](../../docs/API-COVERAGE.md) |
+| `build_content.py` | builds a sample's content from its `.contentproj` sources (textures, sprite fonts, copied files) into the port's formats |
 
 ```powershell
 .\tests\games\build_corpus.ps1            # -> <work>\games\src\..., <work>\games\build\<id>\*.exe|dll
@@ -26,9 +27,28 @@ Redistributable 4.0 installs in the GAC. The resulting CIL references `Microsoft
 sample has an Xbox 360 project, that project is used; otherwise the Windows one. The XNA
 redistributable is only a build reference here and is not part of the repository.
 
-Content (the samples' `.contentproj` folders) is not built by these scripts: the XNA content
-pipeline needs Visual Studio 2010 with XNA Game Studio 4.0. See
-[API-COVERAGE.md](../../docs/API-COVERAGE.md) for the per-game status.
+`.resx` files are compiled with the Windows SDK's `ResGen.exe` and embedded as
+`<RootNamespace>.<name>.resources`, as MSBuild does; the `.resources` file is also left next to
+the assembly, where the porter's title stage picks it up (the corlib's `ResourceManager` reads it
+from the title folder).
+
+## Content and running a sample
+
+The samples ship content sources, not XNB files (the XNA content pipeline needs Visual Studio
+2010 with XNA Game Studio 4.0). `build_content.py` builds what the port needs from the sources
+directly: `TextureProcessor` items become `.rsxt` (colour key and premultiplied alpha as XNA's
+processor), `FontDescriptionProcessor` items are rasterized with Pillow from the Windows font of
+that name (a close Windows font when it is an XNA Game Studio font) into `.rsxt` +
+`.font.json`, and items copied to the output (level files) are copied. Models, effects, audio
+and custom processors are listed as skipped.
+
+```powershell
+python tools\xnaport.py <games>\build\platformer --work ..\xnaport-work\platformer --target pc
+python tests\games\build_content.py platformer --out ..\xnaport-work\platformer\content
+python tools\xnaport.py --work ..\xnaport-work\platformer --target pc --stages run --exit-frame 300 --shots 299
+```
+
+See [API-COVERAGE.md](../../docs/API-COVERAGE.md) for the per-game status.
 
 ## Sources and licenses
 

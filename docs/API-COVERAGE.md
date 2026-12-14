@@ -12,30 +12,30 @@ reference by name + signature (base types included) to a member that has a body,
 whose virtual is missing compiles, but is never called). *Bodies* compiles every non-generic
 game method to C on its own. Game-defined types are shown as `<game type>`.
 
-Libraries: `Cil2C.Xna.dll` (175 public types, 2,166 public/protected methods and fields), `Cil2C.Corlib.dll` (218 public types, 1,477 public/protected methods and fields).
+Libraries: `Cil2C.Xna.dll` (176 public types, 2,167 public/protected methods and fields), `Cil2C.Corlib.dll` (231 public types, 1,646 public/protected methods and fields).
 
 ## Corpus
 
 | Game | Kind | Source / license | XNA types | XNA members | XNA IL sites | Overrides | BCL members | Method bodies | Status |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | **charlie-murder** Charlie Murder | XBLA title (owned package) | commercial, the user's own copy (extracted with tools/extract_package.py) | 94 / 94 | 307 / 307 | 16,315 / 16,315 | 5 / 5 | 310 / 310 | 100.0 % | boots to gameplay on the PC and in RPCS3 (docs/BOOT.md) |
-| **platformer** Platformer Starter Kit | 2D game (XNA GS 4.0 starter kit), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Platformer_4_0)) | 37 / 38 | 81 / 82 | 263 / 264 | 3 / 3 | 68 / 68 | 99.0 % |  |
-| **gsm** Game State Management | 2D menus and screens sample, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/GSMSample_4_0_WIN_XBOX)) | 32 / 32 | 72 / 72 | 194 / 194 | 7 / 7 | 61 / 61 | 100.0 % |  |
-| **rpg** Role-Playing Game Starter Kit | 2D RPG (XNA GS 4.0 starter kit) with custom content readers, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/RolePlayingGame_4_0_Win_Xbox)) | 42 / 46 | 133 / 142 | 3,148 / 3,309 | 11 / 11 | 201 / 217 | 94.5 % |  |
-| **blackjack** Card Game Starter Kit (Blackjack) | 2D card game (XNA GS 4.0 starter kit), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/CardsStarterKit_4_0)) | 43 / 43 | 128 / 128 | 776 / 776 | 9 / 9 | 163 / 165 | 99.8 % |  |
-| **netrumble** Net Rumble | 2D multiplayer shooter (System Link sample game), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/NetRumble_4_0)) | 85 / 89 | 232 / 254 | 1,254 / 1,304 | 6 / 6 | 163 / 166 | 93.3 % |  |
-| **spacewar** Spacewar | 2D/3D game (XNA's original starter kit, 4.0 port), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Spacewar_4_0)) | 55 / 74 | 163 / 214 | 1,145 / 1,314 | 8 / 8 | 69 / 72 | 90.9 % |  |
-| **particles** 2D Particles | 2D sample, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/ParticleSample_4_0)) | 31 / 31 | 56 / 56 | 96 / 96 | 7 / 7 | 28 / 28 | 100.0 % |  |
-| **perpixel** Per-Pixel Collision | 2D sample (Texture2D.GetData), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/PerPixelCollisionSample_4_0)) | 22 / 22 | 46 / 47 | 103 / 105 | 4 / 4 | 26 / 26 | 85.7 % |  |
-| **inputreporter** Input Reporter | GamePad/Keyboard input sample, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/InputReporter_4_0)) | 24 / 24 | 81 / 81 | 280 / 280 | 4 / 4 | 34 / 34 | 100.0 % |  |
-| **primitives3d** 3D Primitives | 3D sample (BasicEffect, vertex/index buffers), Windows project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Primitives3DSample_4_0)) | 33 / 43 | 80 / 98 | 318 / 336 | 3 / 3 | 41 / 41 | 86.0 % |  |
-| **chasecamera** Chase Camera | 3D sample (Model, BasicEffect), Windows project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/ChaseCamera_4_0)) | 31 / 40 | 81 / 98 | 179 / 196 | 4 / 4 | 18 / 19 | 94.3 % |  |
-| **skinning** Skinned Model | 3D sample (SkinnedEffect, custom content reader), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/SkinningSample_4_0)) | 22 / 30 | 39 / 56 | 63 / 79 | 3 / 3 | 32 / 32 | 95.2 % |  |
-| **bloom** Bloom Postprocess | 3D sample (render targets, custom effects), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/BloomSample_4_0)) | 43 / 52 | 73 / 96 | 154 / 178 | 6 / 6 | 21 / 22 | 82.6 % |  |
+| **platformer** Platformer Starter Kit | 2D game (XNA GS 4.0 starter kit), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Platformer_4_0)) | 38 / 38 | 82 / 82 | 264 / 264 | 3 / 3 | 68 / 68 | 100.0 % | xnaport: extract, scan ok; compile fails, first error: unresolved type Microsoft.Xna.Framework.TitleContainer (used in Platformer.PlatformerGame::LoadNextLevel) (2026-12-14) |
+| **gsm** Game State Management | 2D menus and screens sample, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/GSMSample_4_0_WIN_XBOX)) | 32 / 32 | 72 / 72 | 194 / 194 | 7 / 7 | 61 / 61 | 100.0 % | xnaport: extract, scan, compile, content, title, build, package ok (2026-12-14) |
+| **rpg** Role-Playing Game Starter Kit | 2D RPG (XNA GS 4.0 starter kit) with custom content readers, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/RolePlayingGame_4_0_Win_Xbox)) | 42 / 46 | 133 / 142 | 3,148 / 3,309 | 11 / 11 | 211 / 217 | 94.6 % | xnaport: extract, scan ok; compile fails, first error: unresolved type System.Xml.Serialization.XmlSerializer (used in RolePlaying.Session::.cctor) (2026-12-14) |
+| **blackjack** Card Game Starter Kit (Blackjack) | 2D card game (XNA GS 4.0 starter kit), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/CardsStarterKit_4_0)) | 43 / 43 | 128 / 128 | 776 / 776 | 9 / 9 | 163 / 165 | 99.8 % | xnaport: extract, scan, compile, content, title, build, package ok (2026-12-14) |
+| **netrumble** Net Rumble | 2D multiplayer shooter (System Link sample game), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/NetRumble_4_0)) | 85 / 89 | 232 / 254 | 1,254 / 1,304 | 6 / 6 | 164 / 166 | 93.3 % | xnaport: extract, scan ok; compile fails, first error: unresolved type Microsoft.Xna.Framework.GamerServices.GamerPresenceMode (used in NetRumble.MainMenuScreen::UpdatePresence) (2026-12-14) |
+| **spacewar** Spacewar | 2D/3D game (XNA's original starter kit, 4.0 port), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Spacewar_4_0)) | 55 / 74 | 163 / 214 | 1,145 / 1,314 | 8 / 8 | 69 / 72 | 90.9 % | xnaport: extract, scan ok; compile fails, first error: missing method Microsoft.Xna.Framework.Graphics.RenderTarget2D::.ctor (used in Spacewar.SpacewarGame::LoadContent) (2026-12-14) |
+| **particles** 2D Particles | 2D sample, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/ParticleSample_4_0)) | 31 / 31 | 56 / 56 | 96 / 96 | 7 / 7 | 28 / 28 | 100.0 % | xnaport: extract, scan, compile, content, title, build, package ok (2026-12-14) |
+| **perpixel** Per-Pixel Collision | 2D sample (Texture2D.GetData), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/PerPixelCollisionSample_4_0)) | 22 / 22 | 46 / 47 | 103 / 105 | 4 / 4 | 26 / 26 | 85.7 % | xnaport: extract, scan ok; compile fails, first error: missing method Microsoft.Xna.Framework.Graphics.Texture2D::GetData (used in PerPixelCollision.PerPixelCollisionGame::LoadContent) (2026-12-14) |
+| **inputreporter** Input Reporter | GamePad/Keyboard input sample, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/InputReporter_4_0)) | 24 / 24 | 81 / 81 | 280 / 280 | 4 / 4 | 34 / 34 | 100.0 % | xnaport: extract, scan, compile, content, title, build, package ok (2026-12-14) |
+| **primitives3d** 3D Primitives | 3D sample (BasicEffect, vertex/index buffers), Windows project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Primitives3DSample_4_0)) | 33 / 43 | 80 / 98 | 318 / 336 | 3 / 3 | 41 / 41 | 86.0 % | xnaport: extract, scan ok; compile fails, first error: unresolved type Microsoft.Xna.Framework.Graphics.VertexBuffer (used in Primitives3D.GeometricPrimitive::Dispose) (2026-12-14) |
+| **chasecamera** Chase Camera | 3D sample (Model, BasicEffect), Windows project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/ChaseCamera_4_0)) | 31 / 40 | 81 / 98 | 179 / 196 | 4 / 4 | 18 / 19 | 94.3 % | xnaport: extract, scan ok; compile fails, first error: unresolved type Microsoft.Xna.Framework.Graphics.Model (used in ChaseCameraSample.ChaseCameraGame::LoadContent) (2026-12-14) |
+| **skinning** Skinned Model | 3D sample (SkinnedEffect, custom content reader), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/SkinningSample_4_0)) | 22 / 30 | 39 / 56 | 63 / 79 | 3 / 3 | 32 / 32 | 95.2 % | xnaport: extract, scan ok; compile fails, first error: unresolved type Microsoft.Xna.Framework.Graphics.Model (used in SkinningSample.SkinningSampleGame::LoadContent) (2026-12-14) |
+| **bloom** Bloom Postprocess | 3D sample (render targets, custom effects), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/BloomSample_4_0)) | 43 / 52 | 73 / 96 | 154 / 178 | 6 / 6 | 21 / 22 | 82.6 % | xnaport: extract, scan ok; compile fails, first error: unresolved type Microsoft.Xna.Framework.Graphics.Model (used in BloomPostprocess.BloomPostprocessGame::LoadContent) (2026-12-14) |
 
 ## Missing XNA types and members, by number of games
 
-35 types and 101 members are referenced by at least one game and not bound.
+34 types and 100 members are referenced by at least one game and not bound.
 Members of a missing type are listed too. Ordered by the number of games that need them, then IL sites.
 
 | Type or member | Games | IL sites | Used by |
@@ -105,7 +105,6 @@ Members of a missing type are listed too. Ordered by the number of games that ne
 | type `Microsoft.Xna.Framework.Graphics.VertexPositionColor` | 1 | 0 | spacewar |
 | type `Microsoft.Xna.Framework.Net.NetworkSessionJoinError` | 1 | 0 | netrumble |
 | type `Microsoft.Xna.Framework.Net.NetworkSessionJoinException` | 1 | 0 | netrumble |
-| type `Microsoft.Xna.Framework.TitleContainer` | 1 | 0 | platformer |
 | `!!0 Microsoft.Xna.Framework.Content.ContentReader::ReadObject<1>()` | 1 | 64 | rpg |
 | `void Microsoft.Xna.Framework.Content.ContentTypeReader'1::.ctor()` | 1 | 37 | rpg |
 | `void Microsoft.Xna.Framework.Graphics.VertexPositionColor::.ctor(Microsoft.Xna.Framework.Vector3, Microsoft.Xna.Framework.Color)` | 1 | 34 | spacewar |
@@ -153,7 +152,6 @@ Members of a missing type are listed too. Ordered by the number of games that ne
 | `object Microsoft.Xna.Framework.Graphics.Model::get_Tag()` | 1 | 1 | skinning |
 | `static System.IAsyncResult Microsoft.Xna.Framework.Net.NetworkSession::BeginCreate(Microsoft.Xna.Framework.Net.NetworkSessionType, int, int, System.AsyncCallback, object)` | 1 | 1 | netrumble |
 | `static System.IAsyncResult Microsoft.Xna.Framework.Net.NetworkSession::BeginJoinInvited(int, System.AsyncCallback, object)` | 1 | 1 | netrumble |
-| `static System.IO.Stream Microsoft.Xna.Framework.TitleContainer::OpenStream(string)` | 1 | 1 | platformer |
 | `string Microsoft.Xna.Framework.Net.AvailableNetworkSession::get_HostGamertag()` | 1 | 1 | netrumble |
 | `string[] Microsoft.Xna.Framework.Storage.StorageContainer::GetFileNames(string)` | 1 | 1 | rpg |
 | `void Microsoft.Xna.Framework.Graphics.BasicEffect::.ctor(Microsoft.Xna.Framework.Graphics.GraphicsDevice)` | 1 | 1 | primitives3d |
@@ -312,38 +310,25 @@ Per referenced XNA type: how many games use its members, how many distinct membe
 | `Microsoft.Xna.Framework.Media.Song` | 1 | 1 | 1 | 1 |
 | `Microsoft.Xna.Framework.Net.AvailableNetworkSessionCollection` | 1 | 1 | 1 | 1 |
 | `Microsoft.Xna.Framework.Net.NetworkSessionJoinException` | 1 | 1 | 0 | 1 |
-| `Microsoft.Xna.Framework.TitleContainer` | 1 | 1 | 0 | 1 |
+| `Microsoft.Xna.Framework.TitleContainer` | 1 | 1 | 1 | 1 |
 | `Microsoft.Xna.Framework.Content.ContentSerializerIgnoreAttribute` | 1 | 1 | 0 | 0 |
 | `Microsoft.Xna.Framework.Graphics.IVertexType` | 1 | 1 | 0 | 0 |
 
 ## Missing core library (BCL) types and members
 
-For the corlib (`bcl/corlib`): 4 types and 18 members referenced by the corpus are not bound.
+For the corlib (`bcl/corlib`): 1 types and 8 members referenced by the corpus are not bound.
 
 | Type or member | Assembly | Games | IL sites | Used by |
 | --- | --- | ---: | ---: | --- |
 | type `System.Xml.Serialization.XmlSerializer` | System.Xml | 3 | 0 | rpg, netrumble, spacewar |
 | `void System.Xml.Serialization.XmlSerializer::.ctor(System.Type)` | System.Xml | 3 | 23 | rpg, netrumble, spacewar |
 | `object System.Xml.Serialization.XmlSerializer::Deserialize(System.IO.Stream)` | System.Xml | 3 | 3 | rpg, netrumble, spacewar |
-| type `System.Xml.Serialization.XmlIgnoreAttribute` | System.Xml | 2 | 0 | rpg, netrumble |
 | `void System.Xml.Serialization.XmlSerializer::Serialize(System.IO.Stream, object)` | System.Xml | 2 | 2 | rpg, spacewar |
-| `void System.Xml.Serialization.XmlIgnoreAttribute::.ctor()` | System.Xml | 2 | 0 | rpg, netrumble |
-| type `System.Xml.XmlReader` | System.Xml | 1 | 0 | rpg |
-| type `System.Xml.XmlWriter` | System.Xml | 1 | 0 | rpg |
 | `object System.Xml.Serialization.XmlSerializer::Deserialize(System.Xml.XmlReader)` | System.Xml | 1 | 9 | rpg |
 | `void System.Xml.Serialization.XmlSerializer::Serialize(System.Xml.XmlWriter, object)` | System.Xml | 1 | 9 | rpg |
-| `string System.Xml.XmlReader::ReadElementString(string)` | System.Xml | 1 | 4 | rpg |
-| `void System.Xml.XmlWriter::WriteElementString(string, string)` | System.Xml | 1 | 4 | rpg |
-| `void System.Xml.XmlReader::ReadEndElement()` | System.Xml | 1 | 3 | rpg |
-| `void System.Xml.XmlReader::ReadStartElement(string)` | System.Xml | 1 | 3 | rpg |
-| `void System.Xml.XmlWriter::WriteEndElement()` | System.Xml | 1 | 3 | rpg |
-| `void System.Xml.XmlWriter::WriteStartElement(string)` | System.Xml | 1 | 3 | rpg |
 | `System.Threading.WaitHandle System.IAsyncResult::get_AsyncWaitHandle()` | mscorlib | 1 | 2 | rpg |
 | `static System.Type System.Type::GetType(string)` | mscorlib | 1 | 1 | blackjack |
-| `static System.Xml.XmlReader System.Xml.XmlReader::Create(System.IO.Stream)` | System.Xml | 1 | 1 | rpg |
-| `static System.Xml.XmlWriter System.Xml.XmlWriter::Create(System.IO.Stream)` | System.Xml | 1 | 1 | rpg |
 | `static object System.Activator::CreateInstance(System.Type)` | mscorlib | 1 | 1 | blackjack |
-| `string System.Xml.XmlReader::ReadElementContentAsString()` | System.Xml | 1 | 1 | rpg |
 
 ## Method bodies cil2c cannot compile
 
@@ -352,9 +337,9 @@ Each game's non-generic methods compiled to C one by one (callees not followed);
 | Game | Compile | Fail | Generic (not checked) | Errors other than missing types/members |
 | --- | ---: | ---: | ---: | --- |
 | charlie-murder | 5,609 | 0 | 0 |  |
-| platformer | 101 | 1 | 0 |  |
+| platformer | 102 | 0 | 0 |  |
 | gsm | 119 | 0 | 0 |  |
-| rpg | 1,199 | 70 | 68 |  |
+| rpg | 1,200 | 69 | 68 |  |
 | blackjack | 476 | 1 | 2 |  |
 | netrumble | 432 | 31 | 3 |  |
 | spacewar | 260 | 26 | 0 |  |
