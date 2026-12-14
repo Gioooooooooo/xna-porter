@@ -24,8 +24,8 @@ SOURCES   := source
 SHADERS   := shaders
 INCLUDES  := include
 
-TITLE     := rsx2d-test - Charlie Murder PS3 port
-APPID     := CMRD00002
+TITLE     := rsx2d-test - xna-porter
+APPID     := XNPT00003
 CONTENTID := UP0001-$(APPID)_00-0000000000000000
 
 ifneq ($(BUILD),$(notdir $(CURDIR)))

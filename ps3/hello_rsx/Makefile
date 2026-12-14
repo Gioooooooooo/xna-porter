@@ -17,8 +17,8 @@ SOURCES   := source
 SHADERS   := shaders
 INCLUDES  := include
 
-TITLE     := hello_rsx - Charlie Murder PS3 port
-APPID     := CMRD00001
+TITLE     := hello_rsx - xna-porter
+APPID     := XNPT00001
 CONTENTID := UP0001-$(APPID)_00-0000000000000000
 
 CFLAGS    = -O2 -Wall -std=gnu99 -mcpu=cell $(MACHDEP) $(INCLUDE)

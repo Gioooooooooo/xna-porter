@@ -18,8 +18,8 @@ BUILD     := build
 SOURCES   := source generated generated/runtime generated/runtime/platform
 INCLUDES  := generated/runtime
 
-TITLE     := cil2c smoke test - Charlie Murder PS3 port
-APPID     := CMRD00002
+TITLE     := cil2c smoke test - xna-porter
+APPID     := XNPT00002
 CONTENTID := UP0001-$(APPID)_00-0000000000000000
 
 # -fno-strict-aliasing: generated code reads objects through their own C struct and

@@ -1,5 +1,5 @@
 /*
- * hello_rsx - smallest useful RSX test for the Charlie Murder PS3 port.
+ * hello_rsx - smallest useful RSX test for xna-porter.
  *
  *  - rsxInit with a 32 MB main-memory I/O area (command buffer lives there)
  *  - two XRGB colour buffers + one Z24S8 depth buffer in RSX local memory

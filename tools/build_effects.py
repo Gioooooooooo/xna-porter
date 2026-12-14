@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Turn the game's Xbox 360 effects into programs the XNA layer loads (docs/BOOT.md).
+"""Turn a game's Xbox 360 effects into programs the XNA layer loads (docs/BOOT.md, docs/PIPELINE.md).
 
-For every Content/fx/*.xnb this writes, next to the converter's output (<out>/fx/):
+For every Effect XNB under the Content folder (the ones tools/convert_content.py reported as
+effects in <out>/_report.json; without a report every XNB is read), this writes, at the same
+relative path under the converter's output (e.g. Content/fx/bloom.xnb -> <out>/fx/bloom.*):
 
   <name>.fcg     Cg fragment program from content/xenos2cg.py (the RSX path)
   <name>.fpo     the same compiled by PSL1GHT's cgcomp (--cgcomp, through WSL)
@@ -12,13 +14,16 @@ For every Content/fx/*.xnb this writes, next to the converter's output (<out>/fx
                  (scalar parameters live in .x of a Xenos float4 register, arrays in
                  consecutive registers; bool parameters are float constants 0 / 1)
 
-The outputs are derived from the game and stay outside the repository.
+The XNA layer looks for <content path>.fpo (PS3) or .glsl (PC) next to the effect's asset
+path; an effect without one draws with the default sprite program. The outputs are derived
+from the game and stay outside the repository.
 
     python tools/build_effects.py --game <extracted>/Content --out <converter output> [--cgcomp]
 """
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -93,30 +98,44 @@ def cg_to_glsl(src: str, meta: dict) -> str:
     return out
 
 
+def effect_files(game, out):
+    """Relative paths (forward slashes, with .xnb) of the Effect XNBs."""
+    rep = os.path.join(out, "_report.json")
+    if os.path.exists(rep):
+        with open(rep, encoding="utf-8") as f:
+            return sorted(r["file"] for r in json.load(f)["files"] if "effect" in r)
+    found = []
+    for dp, _dn, fn in os.walk(game):
+        for f in sorted(fn):
+            if f.endswith(".xnb"):
+                p = os.path.join(dp, f)
+                try:
+                    if isinstance(content.load_xnb(p)[1], effect.Effect):
+                        found.append(os.path.relpath(p, game).replace("\\", "/"))
+                except Exception:  # noqa: BLE001  (not readable here: not an effect we can use)
+                    pass
+    return sorted(found)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--game", required=True, help="the extracted Content folder (with fx/*.xnb)")
+    ap.add_argument("--game", required=True, help="the extracted Content folder")
     ap.add_argument("--out", required=True, help="the converter output folder (Content/ of the title folder)")
     ap.add_argument("--cgcomp", action="store_true", help="also compile the Cg programs with cgcomp in WSL")
     ap.add_argument("--distro", default="Arch")
     a = ap.parse_args()
 
-    src_dir = os.path.join(a.game, "fx")
-    out_dir = os.path.join(a.out, "fx")
-    os.makedirs(out_dir, exist_ok=True)
     done = []
-    for f in sorted(os.listdir(src_dir)):
-        if not f.endswith(".xnb"):
-            continue
-        name = f[:-4]
-        fx = content.load_xnb(os.path.join(src_dir, f))[1]
+    for rel in effect_files(a.game, a.out):
+        name = rel[:-4]
+        fx = content.load_xnb(os.path.join(a.game, rel))[1]
         blobs = list(fx.shader_blobs())
         if len(blobs) != 1:
             print(f"{name}: {len(blobs)} shaders, skipped")
             continue
         sh = effect.parse_shader_container(blobs[0][3])
         try:
-            cg, meta = xenos2cg.translate(sh, name=name)
+            cg, meta = xenos2cg.translate(sh, name=os.path.basename(name))
         except Exception as ex:  # noqa: BLE001
             print(f"{name}: not translated ({ex})")
             continue
@@ -137,7 +156,8 @@ def main():
                     if kind == "bools":
                         v = [1.0 if v[0] else 0.0, 0.0, 0.0, 0.0]
                     lines.append("default {} {}".format(const, " ".join(repr(float(x)) for x in v)))
-        base = os.path.join(out_dir, name)
+        base = os.path.join(a.out, *name.split("/"))
+        os.makedirs(os.path.dirname(base), exist_ok=True)
         with open(base + ".fcg", "w", newline="\n") as fh:
             fh.write(cg)
         with open(base + ".glsl", "w", newline="\n") as fh:
@@ -149,16 +169,16 @@ def main():
               f"{len(meta.get('samplers', {}))} samplers")
 
     if a.cgcomp and done:
-        d = os.path.abspath(out_dir)
+        d = os.path.abspath(a.out)
         wsl_dir = "/mnt/" + d[0].lower() + d[2:].replace("\\", "/")
         # wsl.exe re-parses its command line, so the loop goes through a script file
         script = ("export PS3DEV=/usr/local/ps3dev LD_LIBRARY_PATH=/usr/local/ps3dev/cg/lib64\n"
                   "cd '" + wsl_dir + "'\n"
-                  "for n in " + " ".join(done) + "; do\n"
-                  "  if timeout 120 $PS3DEV/bin/cgcomp -f -Wcg,-nofastprecision $n.fcg $n.fpo >/dev/null 2>&1; "
+                  "for n in " + " ".join("'%s'" % n for n in done) + "; do\n"
+                  "  if timeout 120 $PS3DEV/bin/cgcomp -f -Wcg,-nofastprecision \"$n.fcg\" \"$n.fpo\" >/dev/null 2>&1; "
                   "then echo \"$n.fpo ok\"; else echo \"$n.fpo FAILED\"; fi\n"
                   "done\n")
-        sh = os.path.join(out_dir, "_cgcomp.sh")
+        sh = os.path.join(a.out, "_cgcomp.sh")
         with open(sh, "w", newline="\n") as fh:
             fh.write(script)
         subprocess.run(["wsl", "-d", a.distro, "-u", "root", "--", "bash", wsl_dir + "/_cgcomp.sh"], check=False)

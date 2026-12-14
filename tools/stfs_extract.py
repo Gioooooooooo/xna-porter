@@ -17,6 +17,17 @@ BLOCK = 0x1000
 L0 = 0xAA        # data blocks covered by one level-0 hash table
 L1 = 0x70E4      # data blocks covered by one level-1 hash table (0xAA * 0xAA)
 
+# metadata content types (header offset 0x344) that hold XNA games
+CONTENT_TYPES = {
+    0x000D0000: "Arcade Title",        # Xbox Live Arcade (XBLA), e.g. Charlie Murder
+    0x02000000: "Community Game",      # Xbox Live Indie Games (XNA Creators Club)
+    0x000E0000: "XNA",
+    0x00080000: "Game Demo",
+    0x00007000: "Game on Demand",
+    0x00004000: "Installed Game",
+    0x00000002: "Marketplace Content",
+}
+
 
 def u24le(b, o):
     return b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)
@@ -29,7 +40,8 @@ def u24be(b, o):
 class Stfs:
     def __init__(self, path):
         self.f = open(path, "rb")
-        hdr = self.f.read(0x1000)
+        hdr = self.f.read(0xA000)          # the whole metadata block (header size 0x971A or more)
+        self._hdr = hdr
         self.magic = hdr[:4]
         if self.magic not in (b"LIVE", b"PIRS", b"CON "):
             raise ValueError("not an STFS package (magic %r)" % self.magic)
@@ -40,9 +52,18 @@ class Stfs:
         self.ft_block_count = struct.unpack_from("<H", vd, 3)[0]
         self.ft_block = u24le(vd, 5)
         self.allocated = struct.unpack_from(">I", vd, 0x1C)[0]
+        # metadata (version 1 layout): title ID, names, thumbnail
+        self.title_id = struct.unpack_from(">I", hdr, 0x360)[0]
+        self.display_name = self._utf16(hdr, 0x411)
+        self.title_name = self._utf16(hdr, 0x1691)
+        self.publisher = self._utf16(hdr, 0x1611)
         # "female" packages (bit 0 set) keep one copy of each hash table,
-        # "male" packages keep two and pick the active one per table.
+        # "male" packages keep two and pick the active one per table. A header that ends in
+        # the 0xB000 block (header size 0xA001..0xB000) is laid out with one copy too
+        # (free60's STFS notes; XbligPort's reader does the same).
         self.sex = (~self.block_sep) & 1
+        if ((self.header_size + 0xFFF) & 0xF000) == 0xB000:
+            self.sex = 0
         self.step = (0xAB, 0x718F) if self.sex == 0 else (0xAC, 0x723A)
         self.base = (self.header_size + 0xFFF) & ~0xFFF
         if self.allocated <= L0:
@@ -51,6 +72,26 @@ class Stfs:
             self.top_level = 1
         else:
             self.top_level = 2
+
+    @staticmethod
+    def _utf16(hdr, off, size=0x80):
+        return hdr[off:off + size].decode("utf-16-be", "replace").split("\0")[0].strip()
+
+    def thumbnail(self):
+        """The package's thumbnail image (PNG bytes, usually 64x64), or None."""
+        size = struct.unpack_from(">I", self._hdr, 0x1712)[0]
+        if 0 < size <= 0x4000:
+            data = self._hdr[0x171A:0x171A + size]
+            if data[:4] == b"\x89PNG":
+                return data
+        return None
+
+    def info(self):
+        """Package metadata as a dict (for the porter's game.json)."""
+        return {"magic": self.magic.decode("ascii").strip(), "content_type": "0x%08X" % self.content_type,
+                "content_type_name": CONTENT_TYPES.get(self.content_type, "unknown"),
+                "title_id": "%08X" % self.title_id, "display_name": self.display_name,
+                "title_name": self.title_name, "publisher": self.publisher}
 
     # --- address arithmetic (data blocks are interleaved with hash tables) ---
     def backing_data_block(self, n):
@@ -146,7 +187,7 @@ class Stfs:
             i = entries[i]["parent"]
         return "/".join(reversed(parts))
 
-    def extract(self, out_dir, verify=True, list_only=False):
+    def extract(self, out_dir, verify=True, list_only=False, log=print):
         ents = self.entries(verify)
         for idx, e in enumerate(ents):
             rel = self.path_of(ents, idx)
@@ -154,7 +195,8 @@ class Stfs:
                 if not list_only:
                     os.makedirs(os.path.join(out_dir, rel), exist_ok=True)
                 continue
-            print("%12d  %s" % (e["size"], rel))
+            if log:
+                log("%12d  %s" % (e["size"], rel))
             if list_only:
                 continue
             dst = os.path.join(out_dir, rel)
@@ -177,9 +219,10 @@ def main():
     ap.add_argument("--no-verify", action="store_true")
     a = ap.parse_args()
     s = Stfs(a.package)
-    print("magic=%s content_type=0x%08X allocated_blocks=%d top_level=%d %s"
-          % (s.magic.decode(), s.content_type, s.allocated, s.top_level,
-             "female" if s.sex == 0 else "male"), file=sys.stderr)
+    print("magic=%s content_type=0x%08X (%s) title_id=%08X allocated_blocks=%d top_level=%d %s"
+          % (s.magic.decode(), s.content_type, CONTENT_TYPES.get(s.content_type, "unknown"), s.title_id,
+             s.allocated, s.top_level, "female" if s.sex == 0 else "male"), file=sys.stderr)
+    print("display name %r, title name %r" % (s.display_name, s.title_name), file=sys.stderr)
     s.extract(a.out_dir, verify=not a.no_verify, list_only=a.list)
 
 

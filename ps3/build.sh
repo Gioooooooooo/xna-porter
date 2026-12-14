@@ -13,9 +13,9 @@ export PATH=$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin:$PATH
 # cgcomp dlopens NVIDIA's libCg.so (Cg Toolkit 3.1), installed next to the toolchain
 export LD_LIBRARY_PATH=$PS3DEV/cg/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # .../charlie-murder-ps3/ps3 (on /mnt/c)
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # <repo>/ps3 (on /mnt/c)
 REPO="$(dirname "$HERE")"
-WORK=${PS3_WORK:-/root/cm-ps3-build}
+WORK=${PS3_WORK:-/root/xnaport-build/tests}
 OUT="$HERE/build"
 
 command -v ppu-gcc >/dev/null || { echo "ppu-gcc not found under $PS3DEV"; exit 1; }

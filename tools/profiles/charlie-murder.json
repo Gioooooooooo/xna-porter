@@ -1,0 +1,34 @@
+{
+  "name": "charlie-murder",
+  "description": "Charlie Murder (Ska Studios, Xbox Live Arcade 2013, XNA 4.0). The game the pipeline was first brought up with.",
+  "match": {
+    "title_ids": ["58410B83"],
+    "entry_assemblies": []
+  },
+  "title": "Charlie Murder",
+  "program_name": "charlie",
+  "ps3": {
+    "title_id": "CMUR00001",
+    "title": "Charlie Murder (cil2c port)"
+  },
+  "automation": {
+    "boot": {
+      "comment": "logos, title screen, START, menus with A, character select, the first level",
+      "shots": [1150, 1350, 2100, 2400],
+      "exit": 2400,
+      "log_every": 300,
+      "input": "1200-1205:START;1300-1305:A;1400-1405:A;1500-1505:A;1600-1605:A;1700-1705:A"
+    },
+    "long": {
+      "comment": "the boot sequence, then walking right and left with attacks through the opening levels",
+      "shots": [1150, 2100, 3000, 3600, 4200, 4800, 5400, 6000],
+      "exit": 6000,
+      "log_every": 300,
+      "input": "1200-1205:START;1300-1305:A;1400-1405:A;1500-1505:A;1600-1605:A;1700-1705:A;1900-60000/130/80:LR;1980-60000/130/50:LL;1900-60000/10/3:X;1903-60000/90/3:Y;1950-60000/300/3:A;2000-60000/240/40:LU;2120-60000/240/40:LD"
+    }
+  },
+  "expect": {
+    "comment": "log lines a successful boot run prints (checked by --run with --autotest boot)",
+    "boot": ["xna: Game.Run: entering the game loop", "xna: automation: exit after frame 2400"]
+  }
+}

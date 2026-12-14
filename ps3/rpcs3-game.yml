@@ -1,5 +1,5 @@
-# RPCS3 per-boot config override for the game build (ps3\build_game.ps1 -Stage run):
-#   rpcs3.exe --no-gui --config <this file> dev_hdd0\game\CMUR00001\USRDIR\EBOOT.BIN
+# RPCS3 per-boot config override for a ported game (tools\xnaport.py --run, the default):
+#   rpcs3.exe --no-gui --config <this file> dev_hdd0\game\<TITLE ID>\USRDIR\EBOOT.BIN
 # Only these keys differ from RPCS3's defaults; the user's global config.yml is not touched.
 Core:
   # The interpreter needs no up-front compilation of the 30+ MB executable.
