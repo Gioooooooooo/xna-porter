@@ -429,6 +429,7 @@ typedef struct cil_reflect {
 extern const cil_reflect* const cil_reflect_table;
 extern const uint32_t cil_reflect_count;
 intptr_t cil_reflect_find(intptr_t td);
+intptr_t cil_reflect_find_name(cil_string* clr_name);   /* type descriptor by CLR full name, 0 if none */
 int32_t cil_reflect_member_count(intptr_t r);
 cil_string* cil_reflect_member_name(intptr_t r, int32_t i);
 intptr_t cil_reflect_member_type(intptr_t r, int32_t i);

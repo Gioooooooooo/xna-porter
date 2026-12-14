@@ -44,6 +44,11 @@ namespace Cil2C.Runtime
         [RuntimeImport("cil_type_name_of")] internal static extern string TypeNameOf(IntPtr td);
         [RuntimeImport("cil_object_type_handle")] internal static extern IntPtr TypeHandleOf(object o);
         [RuntimeImport("cil_platform_sleep_ms")] internal static extern void SleepMs(int ms);
+        [RuntimeImport("cil_reflect_find_name")] internal static extern IntPtr FindByName(string name);
+        [RuntimeImport("cil_reflect_find")] internal static extern IntPtr FindEntry(IntPtr td);
+        [RuntimeImport("cil_reflect_create")] internal static extern object Create(IntPtr entry);
+        [RuntimeImport("cil_box_zero")] internal static extern object BoxZero(IntPtr td);
+        [RuntimeImport("cil_type_flags")] internal static extern uint TypeFlags(IntPtr td);
     }
 }
 
@@ -79,6 +84,32 @@ namespace System
         internal virtual IntPtr TypeHandleValue { get { return IntPtr.Zero; } }
         public RuntimeTypeHandle TypeHandle { get { RuntimeTypeHandle h; h.value = TypeHandleValue; return h; } }
         public bool IsEnum { get { IntPtr td = TypeHandleValue; return td != IntPtr.Zero && RT.IsEnumType(td); } }
+
+        /// <summary>Types with a public parameterless constructor that the program constructs, by
+        /// full name (an assembly-qualified name works too); null if unknown. cil2c keeps the name
+        /// table only when the program calls Type.GetType(string) or Activator.CreateInstance(Type).</summary>
+        public static Type GetType(string typeName)
+        {
+            if (typeName == null) throw new ArgumentNullException("typeName");
+            string n = typeName;
+            int depth = 0;
+            for (int i = 0; i < n.Length; i++)
+            {
+                char c = n[i];
+                if (c == '[') depth++;
+                else if (c == ']') depth--;
+                else if (c == ',' && depth == 0) { n = n.Substring(0, i); break; }
+            }
+            n = n.Trim();
+            IntPtr td = RTX.FindByName(n);
+            return td == IntPtr.Zero ? null : new RuntimeType(RTX.TypeNameOf(td), td);
+        }
+        public static Type GetType(string typeName, bool throwOnError)
+        {
+            Type t = GetType(typeName);
+            if (t == null && throwOnError) throw new TypeLoadException("Could not load type '" + typeName + "'.");
+            return t;
+        }
 
         public static Type GetTypeFromHandle(RuntimeTypeHandle handle)
         {

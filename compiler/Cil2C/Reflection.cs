@@ -48,16 +48,50 @@ public sealed partial class Compiler
         if (tokenSeen.Add(t)) tokenTypes.Add(t);
     }
 
+    bool creatableWanted;
+    readonly HashSet<TType> creatableSeen = new();
+
     bool ResolveReflection()
     {
+        bool changed = false;
+        // Type.GetType(string) / Activator.CreateInstance(Type): every constructed class with a
+        // public parameterless constructor gets an entry (name and creator, no members)
+        if (!creatableWanted)
+            creatableWanted = methodOrder.Any(m => m.Owner.Def.M == TS.Corlib &&
+                ((m.Owner.Def.FullName == "System.Type" && m.Def.Name == "GetType" && m.Def.IsStatic) ||
+                 (m.Owner.Def.FullName == "System.Activator" && m.Def.Name == "CreateInstance" && m.Def.Arity == 0)));
+        if (creatableWanted)
+            foreach (var t in tdOrder.ToList())
+            {
+                if (t is not NamedType n || !(constructed.Contains(n) || tokenSeen.Contains(n)) || !creatableSeen.Add(n)) continue;
+                // Activator.CreateInstance(typeof(V)) boxes default(V): the box needs V's vtable
+                if (TS.IsValueType(n) && n.Args.Length == 0)
+                {
+                    if (!constructed.Contains(n)) { Construct(n); changed = true; }
+                    continue;
+                }
+                if (reflByType.ContainsKey(n) || n.Def.IsInterface || n.Def.IsAbstract || TS.IsValueType(n) || n.Args.Length > 0 || IsDelegate(n)) continue;
+                if (n.Def.M == TS.Corlib) continue;
+                var ctor = n.Def.Methods.FirstOrDefault(m => m.Name == ".ctor" && !m.IsStatic && m.OpenSig.ParameterTypes.Length == 0 &&
+                                                             (m.Attr & MethodAttributes.MemberAccessMask) == MethodAttributes.Public);
+                if (ctor == null) continue;
+                CheckNotEmitting(n.Key);
+                var rt = new ReflType { Type = n, XmlName = XmlTypeName(n), Ctor = TS.Method(n, ctor, null) };
+                Construct(n);
+                RequireMethod(rt.Ctor);
+                CctorCheck(n, null, false);
+                reflByType[n] = rt;
+                reflOrder.Add(rt);
+                changed = true;
+            }
         if (!reflectionWanted)
         {
             reflectionWanted = methodOrder.Any(m => m.Owner.Def.M == TS.Corlib && m.Owner.Def.FullName == "System.Xml.Serialization.XmlSerializer");
-            if (!reflectionWanted) return false;
+            if (!reflectionWanted) return changed;
         }
         int before = reflVisited.Count;
         foreach (var t in tokenTypes.ToList()) Reflect(t);
-        return reflVisited.Count != before;
+        return changed || reflVisited.Count != before;
     }
 
     bool IsCorlibNamed(NamedType n, string full) => n.Def.M == TS.Corlib && n.Def.FullName == full;
@@ -80,6 +114,7 @@ public sealed partial class Compiler
             return;
         }
         if (IsDelegate(n) || n.Def.FullName.StartsWith("System.") && !IsCorlibNamed(n, "System.Collections.Generic.List`1")) return;
+        if (reflByType.TryGetValue(n, out var old)) { reflOrder.Remove(old); reflByType.Remove(n); }   // creatable-only entry
         var rt = new ReflType { Type = n, XmlName = XmlTypeName(n) };
         reflByType[n] = rt;
         reflOrder.Add(rt);

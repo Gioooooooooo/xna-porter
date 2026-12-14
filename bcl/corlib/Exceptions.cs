@@ -37,6 +37,18 @@ namespace System
         public SystemException(string message, Exception innerException) : base(message, innerException) { }
     }
 
+    public class MissingMethodException : SystemException
+    {
+        public MissingMethodException() : base("Attempted to access a missing method.") { }
+        public MissingMethodException(string message) : base(message) { }
+    }
+
+    public class TypeLoadException : SystemException
+    {
+        public TypeLoadException() : base("Failure has occurred while loading a type.") { }
+        public TypeLoadException(string message) : base(message) { }
+    }
+
     public class RankException : SystemException
     {
         public RankException() : base("Attempted to operate on an array with the incorrect number of dimensions.") { }

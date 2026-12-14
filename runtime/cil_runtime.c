@@ -950,6 +950,19 @@ intptr_t cil_reflect_find(intptr_t td)
     return 0;
 }
 
+intptr_t cil_reflect_find_name(cil_string* name)
+{
+    uint32_t i;
+    cil_nullchk(name);
+    for (i = 0; i < cil_reflect_count; i++) {
+        const char* n = cil_reflect_table[i].type->name;
+        int32_t k = 0;
+        while (k < name->length && n[k] && (unsigned char)n[k] == name->chars[k]) k++;
+        if (k == name->length && n[k] == 0) return (intptr_t)cil_reflect_table[i].type;
+    }
+    return 0;
+}
+
 int32_t cil_reflect_member_count(intptr_t r) { return (int32_t)((const cil_reflect*)r)->n_members; }
 cil_string* cil_reflect_member_name(intptr_t r, int32_t i) { return cil_string_from_utf8(((const cil_reflect*)r)->members[i].name); }
 intptr_t cil_reflect_member_type(intptr_t r, int32_t i) { return (intptr_t)((const cil_reflect*)r)->members[i].type; }

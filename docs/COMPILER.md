@@ -400,6 +400,14 @@ Add/Count/indexer thunks. The C side (`cil_reflect_*` in `runtime/cil_runtime.c`
 unboxes values by type descriptor; `bcl/corlib/XmlSerializer.cs` writes and reads the XML
 (output identical to .NET's, test 25). A program without `XmlSerializer` gets an empty table.
 
+`Type.GetType(string)` and `Activator.CreateInstance(Type)` (the XNA samples' screen managers
+re-create screens from saved type names) use the same table: when the program calls either,
+every class it constructs or names with `typeof` that has a public parameterless constructor
+gets an entry with its name and creator and no members. `Type.GetType` matches the CLR full name
+(`Outer+Inner` for nested types; the assembly part of an assembly-qualified name is ignored) and
+returns null for a type the program never uses. Value types named with `typeof` are marked
+constructed, so the `default(T)` box `CreateInstance` returns has a vtable (test 26).
+
 ## Tests (`tests/cil2c`)
 
 `run_tests.py` compiles each program with the SDK's `csc` against the net9.0 reference pack,
@@ -438,6 +446,7 @@ Result on 2026-12-14: **50/50 passed** (25 programs x 2 configurations).
 | 23_bcl_more | corlib members of the sample corpus: TimeSpan/DateTime arithmetic, `Enum.CompareTo/Parse/IsDefined`, `Array.Clone`/`Reverse(Array)`, `AsReadOnly`, Queue/Stack from collections, `String.Compare` with `StringComparison`, StreamReader/StreamWriter/StringReader/StringWriter, directories and file listing, a class with a destructor |
 | 24_xml | `XmlWriter` (declaration, BOM, escaping, empty elements, indentation) and `XmlReader` (ReadStartElement/ReadElementString/ReadElementContentAsString/Skip, attributes, comments, CDATA, entities, error cases) |
 | 25_xml_serializer | `XmlSerializer`: fields and properties of primitives, strings, enums, nested classes and structs, `List<T>` and arrays, `[XmlIgnore]`/`[XmlElement]`/`[XmlAttribute]`, base class members, streams and `XmlWriter`/`XmlReader`, unknown and missing elements, `List<T>` as the root, a wrong root element |
+| 26_type_by_name | `Type.GetType` from assembly-qualified and plain names, an unknown name, `Activator.CreateInstance` for classes, a nested class and `int`, `MissingMethodException` without a parameterless constructor |
 
 ## PS3
 

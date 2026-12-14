@@ -319,6 +319,19 @@ namespace System
         // cil2c replaces the body for every T (MethodCompiler.ActivatorCreateInstance):
         // default(T) for value types, newobj T::.ctor() for classes.
         public static T CreateInstance<T>() { throw new NotSupportedException("Activator.CreateInstance<T> needs cil2c"); }
+        /// <summary>Value types, and classes the program constructs that have a public parameterless
+        /// constructor (cil2c keeps their creators when the program calls this method).</summary>
+        public static object CreateInstance(Type type)
+        {
+            if (type == null) throw new ArgumentNullException("type");
+            IntPtr td = type.TypeHandleValue;
+            if (td == IntPtr.Zero) throw new MissingMethodException("Cannot create an instance of " + type.FullName + ": the type is not known to the program.");
+            if ((Cil2C.Runtime.RTX.TypeFlags(td) & 1u) != 0) return Cil2C.Runtime.RTX.BoxZero(td);
+            IntPtr e = Cil2C.Runtime.RTX.FindEntry(td);
+            object o = e == IntPtr.Zero ? null : Cil2C.Runtime.RTX.Create(e);
+            if (o == null) throw new MissingMethodException("Cannot dynamically create an instance of type '" + type.FullName + "'. Reason: No parameterless constructor defined.");
+            return o;
+        }
     }
 
     public static class Environment
