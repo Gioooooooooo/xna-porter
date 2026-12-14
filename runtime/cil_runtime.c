@@ -759,3 +759,153 @@ double cil_parse_r8(cil_string* s, uint8_t* ok)
     *ok = 1;
     return d;
 }
+
+/* ------------------------------------------------------------------ Array.Reverse(Array), Enum.Parse / IsDefined */
+
+void cil_array_reverse(cil_array* a, int32_t index, int32_t n)
+{
+    const cil_type* t = ((cil_object*)cil_nullchk(a))->type;
+    size_t es = t->size;
+    char* lo = (char*)CIL_ARRAY_ELEMS(a) + (size_t)index * es;
+    char* hi = lo + (size_t)(n - 1) * es;
+    unsigned char tmp[256];
+    if (n <= 1) return;
+    while (lo < hi) {
+        size_t done = 0;
+        while (done < es) {      /* swap in chunks: value-type elements can be large */
+            size_t c = es - done < sizeof tmp ? es - done : sizeof tmp;
+            memcpy(tmp, lo + done, c);
+            memcpy(lo + done, hi + done, c);
+            memcpy(hi + done, tmp, c);
+            done += c;
+        }
+        lo += es;
+        hi -= es;
+    }
+}
+
+uint8_t cil_enum_is_unsigned(cil_object* e)
+{
+    const cil_type* t = ((cil_object*)cil_nullchk(e))->type;
+    const cil_type* u = t->underlying ? t->underlying : t;
+    return (u->flags & CIL_TF_UNSIGNED) != 0;
+}
+
+int32_t cil_enum_size(cil_object* e)
+{
+    return (int32_t)((cil_object*)cil_nullchk(e))->type->size;
+}
+
+uint8_t cil_type_is_enum(intptr_t td)
+{
+    return td != 0 && (((const cil_type*)td)->flags & CIL_TF_ENUM) != 0;
+}
+
+static int ascii_lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+
+/* name (UTF-16, n units) == UTF-8/ASCII enum name */
+static int enum_name_eq(const uint16_t* s, int32_t n, const char* name, int ignore_case)
+{
+    int32_t i;
+    for (i = 0; i < n; i++) {
+        int a = s[i], b = (unsigned char)name[i];
+        if (b == 0) return 0;
+        if (ignore_case) { a = a < 128 ? ascii_lower(a) : a; b = ascii_lower(b); }
+        if (a != b) return 0;
+    }
+    return name[n] == 0;
+}
+
+static int enum_find_name(const cil_type* t, const uint16_t* s, int32_t n, int ignore_case, int64_t* v)
+{
+    uint32_t i;
+    for (i = 0; i < t->n_enum; i++)
+        if (enum_name_eq(s, n, t->enum_names[i], 0)) { *v = t->enum_values[i]; return 1; }
+    if (ignore_case)
+        for (i = 0; i < t->n_enum; i++)
+            if (enum_name_eq(s, n, t->enum_names[i], 1)) { *v = t->enum_values[i]; return 1; }
+    return 0;
+}
+
+static int is_ws(int c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'; }
+
+/* Enum.Parse: comma-separated names and/or integers, OR-ed together.
+   *status: 0 ok, 1 empty, 2 unknown name, 3 integer out of range. */
+cil_object* cil_enum_parse(intptr_t td, cil_string* s, uint8_t ignore_case, int32_t* status)
+{
+    const cil_type* t = (const cil_type*)td;
+    const cil_type* u = t->underlying ? t->underlying : t;
+    int is_unsigned = (u->flags & CIL_TF_UNSIGNED) != 0;
+    int32_t i = 0, len = ((cil_string*)cil_nullchk(s))->length;
+    const uint16_t* c = s->chars;
+    int64_t acc = 0;
+    int any = 0;
+    cil_object* box;
+    char* p;
+    *status = 0;
+    while (i < len && is_ws(c[i])) i++;
+    if (i == len) { *status = 1; return NULL; }
+    while (i <= len) {
+        int32_t start, end;
+        while (i < len && is_ws(c[i])) i++;
+        start = i;
+        while (i < len && c[i] != ',') i++;
+        end = i;
+        while (end > start && is_ws(c[end - 1])) end--;
+        i++;                                              /* skip the comma */
+        if (end == start) { *status = 2; return NULL; }
+        if ((c[start] >= '0' && c[start] <= '9') || c[start] == '-' || c[start] == '+') {
+            /* integer */
+            int neg = 0;
+            uint64_t m = 0, limit;
+            int32_t k = start;
+            int size = (int)t->size;
+            if (c[k] == '-' || c[k] == '+') { neg = c[k] == '-'; k++; }
+            if (k == end) { *status = 2; return NULL; }
+            for (; k < end; k++) {
+                if (c[k] < '0' || c[k] > '9') { *status = 2; return NULL; }
+                if (m > (UINT64_MAX - 9) / 10) { *status = 3; return NULL; }
+                m = m * 10 + (uint64_t)(c[k] - '0');
+            }
+            if (is_unsigned) {
+                limit = size >= 8 ? UINT64_MAX : (((uint64_t)1 << (size * 8)) - 1);
+                if ((neg && m != 0) || m > limit) { *status = 3; return NULL; }
+                acc |= (int64_t)m;
+            } else {
+                uint64_t maxpos = size >= 8 ? (uint64_t)INT64_MAX : (((uint64_t)1 << (size * 8 - 1)) - 1);
+                if (neg ? m > maxpos + 1 : m > maxpos) { *status = 3; return NULL; }
+                acc |= neg ? (int64_t)(0 - m) : (int64_t)m;
+            }
+        } else {
+            int64_t v;
+            if (!enum_find_name(t, c + start, end - start, ignore_case, &v)) { *status = 2; return NULL; }
+            acc |= v;
+        }
+        any = 1;
+    }
+    box = (cil_object*)cil_gc_alloc(t, ((size_t)t->box_offset + t->size + 7u) & ~(size_t)7u);
+    p = (char*)box + t->box_offset;
+    switch (t->size) {
+    case 1: *(uint8_t*)p = (uint8_t)acc; break;
+    case 2: *(uint16_t*)p = (uint16_t)acc; break;
+    case 4: *(uint32_t*)p = (uint32_t)acc; break;
+    default: *(int64_t*)p = acc; break;
+    }
+    return box;
+}
+
+uint8_t cil_enum_has_name(intptr_t td, cil_string* name)
+{
+    const cil_type* t = (const cil_type*)td;
+    int64_t v;
+    cil_nullchk(name);
+    return (uint8_t)enum_find_name(t, name->chars, name->length, 0, &v);
+}
+
+uint8_t cil_enum_has_value(intptr_t td, int64_t value)
+{
+    const cil_type* t = (const cil_type*)td;
+    uint32_t i;
+    for (i = 0; i < t->n_enum; i++) if (t->enum_values[i] == value) return 1;
+    return 0;
+}

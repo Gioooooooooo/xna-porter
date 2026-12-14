@@ -137,6 +137,41 @@ namespace System
             return RT.CompareOrdinal(strA, strB);
         }
         public static int Compare(string strA, string strB) { int c = CompareOrdinal(strA, strB); return c < 0 ? -1 : (c > 0 ? 1 : 0); }
+        public static int CompareOrdinal(string strA, int indexA, string strB, int indexB, int length)
+        {
+            if ((object)strA == null || (object)strB == null) return (object)strA == (object)strB ? 0 : ((object)strA == null ? -1 : 1);
+            if (length < 0) throw new ArgumentOutOfRangeException("length", "Count cannot be less than zero.");
+            if (indexA < 0 || indexB < 0) throw new ArgumentOutOfRangeException(indexA < 0 ? "indexA" : "indexB", "Index was out of range. Must be non-negative and less than the size of the collection.");
+            int la = Math.Min(length, strA._length - indexA), lb = Math.Min(length, strB._length - indexB);
+            if (la < 0 || lb < 0) throw new ArgumentOutOfRangeException(la < 0 ? "indexA" : "indexB", "Index was out of range. Must be non-negative and less than the size of the collection.");
+            int n = Math.Min(la, lb);
+            for (int i = 0; i < n; i++)
+            {
+                int d = strA[indexA + i] - strB[indexB + i];
+                if (d != 0) return d;
+            }
+            return la - lb;
+        }
+        public static int Compare(string strA, string strB, bool ignoreCase)
+        {
+            return ignoreCase ? Compare(strA, strB, StringComparison.OrdinalIgnoreCase) : Compare(strA, strB);
+        }
+        // Culture-sensitive comparisons are ordinal here (the corlib has no collation tables).
+        public static int Compare(string strA, string strB, StringComparison comparisonType)
+        {
+            if ((int)comparisonType < 0 || (int)comparisonType > 5) throw new ArgumentException("The string comparison type passed in is currently not supported.", "comparisonType");
+            if (((int)comparisonType & 1) == 0) return Compare(strA, strB);
+            if ((object)strA == (object)strB) return 0;
+            if ((object)strA == null) return -1;
+            if ((object)strB == null) return 1;
+            int n = strA._length < strB._length ? strA._length : strB._length;
+            for (int i = 0; i < n; i++)
+            {
+                int a = char.ToUpperInvariant(strA[i]), b = char.ToUpperInvariant(strB[i]);
+                if (a != b) return a < b ? -1 : 1;
+            }
+            return strA._length == strB._length ? 0 : (strA._length < strB._length ? -1 : 1);
+        }
         public int CompareTo(string strB) { return Compare(this, strB); }
         public int CompareTo(object value) { return Compare(this, (string)value); }
 

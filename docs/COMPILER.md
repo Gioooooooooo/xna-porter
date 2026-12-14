@@ -356,8 +356,10 @@ static class Native
 
 ## The corlib (`bcl/corlib`)
 
-Written for the game's measured needs ([API-SURFACE.md](API-SURFACE.md)) and the tests:
-`Object`, `ValueType`, `Enum` (ToString incl. `[Flags]`, `HasFlag`), primitives (ToString,
+Written for the measured needs of the game and of the sample corpus ([API-SURFACE.md](API-SURFACE.md),
+[API-COVERAGE.md](API-COVERAGE.md)) and the tests:
+`Object` (with a `Finalize` slot so destructors compile; finalizers never run), `ValueType`,
+`Enum` (ToString incl. `[Flags]`, `HasFlag`, `CompareTo`, `Parse`, `IsDefined`), primitives (ToString,
 `ToString(format)` for G/D/X/F/N/P and simple custom `0.00`/`#,##0` patterns, Parse/TryParse,
 CompareTo, Equals, `IComparable`/`IEquatable`/`IFormattable`), `String` (ordinal
 comparison, ASCII case mapping, search, Split/Join/Replace/Trim/Pad, `string.Format`,
@@ -366,13 +368,22 @@ span-based `Concat` that Roslyn emits for `string + char`), `StringBuilder`,
 `Predicate`, `Comparison`, `Converter`, `EventHandler`), `Math`/`MathF`, `Random` (same
 sequence as .NET for a given seed), exceptions with .NET's messages, `List<T>`,
 `Dictionary<K,V>` (with `Keys`/`Values` and struct enumerators, .NET enumeration order),
-`Queue<T>`, `Stack<T>`, `HashSet<T>`, comparers, `Array.Copy/Clear/IndexOf/Resize/Reverse/Sort`,
-`Collection<T>`, `ReadOnlyCollection<T>`, `Enumerable.Contains`, `TimeSpan`, `DateTime`
-(UtcNow/Ticks), `CultureInfo` (invariant), `System.Threading` on OS threads (see Threads), file-based
-`ResourceManager` (`.resources` versions 1 and 2), minimal reflection (`Type`, `Assembly`,
-`MethodInfo.Invoke` of static members registered with `Cil2C.Runtime.ReflectionTable`),
-`Stream`/`MemoryStream`/`FileStream`/`File`/`Path`/`BinaryReader`/`BinaryWriter`/UTF-8
-`Encoding`, `Environment`, `GC`, and the attributes the game's metadata carries.
+`Queue<T>`, `Stack<T>`, `HashSet<T>`, comparers, `Array.Clone/Copy/Clear/IndexOf/Resize/Reverse/Sort`,
+`Collection<T>`, `ReadOnlyCollection<T>` (`List<T>.AsReadOnly`), `Enumerable.Contains`, `TimeSpan`,
+`DateTime` (a monotonic clock in ticks plus arithmetic and comparisons; no calendar), `CultureInfo`
+(invariant), `System.Threading` on OS threads (see Threads), `ResourceManager` over `.resources`
+files (versions 1 and 2; the `(baseName, Assembly)` constructor reads `<baseName>.resources`
+from the title folder), minimal reflection (`Type` with its type descriptor for `typeof`/`GetType()`,
+`Assembly`, `MethodInfo.Invoke` of static members registered with
+`Cil2C.Runtime.ReflectionTable`), `Stream`/`MemoryStream`/`FileStream`/`File`/`Path`/
+`BinaryReader`/`BinaryWriter`/UTF-8 `Encoding`, text readers and writers (`StreamReader` reads the
+whole stream on first use), `Directory`/`DirectoryInfo`/`FileInfo` (`runtime/cil_io.c`: Win32 CRT,
+POSIX or lv2 `sysLv2Fs*`), `IsolatedStorageFile` (the folder `IsolatedStorage` in the title
+folder), `System.Xml` `XmlReader`/`XmlWriter` (no DTDs, no namespace processing),
+`Environment` (`OSVersion` reports `PlatformID.Xbox`, so ported games keep their Xbox code paths),
+`GC`, and the attributes the game's metadata carries. Not there: `XmlSerializer` (needs field and
+property reflection), `Type.GetType(string)`/`Activator.CreateInstance(Type)` (no name-to-type
+table), `IAsyncResult.AsyncWaitHandle`.
 
 ## Tests (`tests/cil2c`)
 
@@ -383,7 +394,7 @@ native program with `CIL2C_GC_THRESHOLD=262144` and compares stdout and exit cod
 C# language version 12: C# 13 turns `params` calls into `params ReadOnlySpan<T>` overloads
 backed by `[InlineArray]` structs, which cil2c does not lay out yet (the game is C# 3).
 
-Result on 2026-12-14: **44/44 passed** (22 programs x 2 configurations).
+Result on 2026-12-14: **48/48 passed** (24 programs x 2 configurations).
 
 | Test | Covers |
 | --- | --- |
@@ -409,6 +420,8 @@ Result on 2026-12-14: **44/44 passed** (22 programs x 2 configurations).
 | 20_threads | Thread start/join, re-entrant `lock`, `Interlocked`, producer/consumer with `Wait`/`PulseAll`, `SynchronizationLockException`, `TryEnter`/`Join` timeouts, `[ThreadStatic]`, volatile flag, events, `ThreadPool`, a type initializer raced by four threads, exceptions inside threads |
 | 21_gc_threads | six threads allocating through the 256 KB threshold while each keeps a tree, ring and list alive; a sleeping thread and a waiting thread hold objects across collections |
 | 22_generic_virtual | generic virtual methods: overrides at several levels, `new virtual` hiding, base calls, generic interface methods on classes and structs (boxed, constrained), explicit implementations, delegates (`ldvirtftn`), a `Load<T>` override |
+| 23_bcl_more | corlib members of the sample corpus: TimeSpan/DateTime arithmetic, `Enum.CompareTo/Parse/IsDefined`, `Array.Clone`/`Reverse(Array)`, `AsReadOnly`, Queue/Stack from collections, `String.Compare` with `StringComparison`, StreamReader/StreamWriter/StringReader/StringWriter, directories and file listing, a class with a destructor |
+| 24_xml | `XmlWriter` (declaration, BOM, escaping, empty elements, indentation) and `XmlReader` (ReadStartElement/ReadElementString/ReadElementContentAsString/Skip, attributes, comments, CDATA, entities, error cases) |
 
 ## PS3
 
@@ -450,5 +463,6 @@ descriptors; it builds with MSVC and `ppu-gcc` and runs ([BOOT.md](BOOT.md)).
 5. `ValueType.Equals`/`GetHashCode` without overrides compare the raw bytes (as .NET does for
    tightly packed structs without references); structs with padding, floats or references
    need field-wise generated code.
-6. No stack traces, no finalizers, no weak references, culture is invariant only,
+6. No stack traces, no finalizers (destructors compile but never run), no weak references,
+   culture is invariant only (culture-sensitive string comparisons are ordinal),
    `Exception.StackTrace` missing.

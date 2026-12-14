@@ -8,7 +8,13 @@ using Cil2C.Runtime;
 
 namespace System
 {
-    public interface IAsyncResult { bool IsCompleted { get; } }
+    // AsyncWaitHandle is missing: xna/Xna/GamerServices.cs CompletedAsyncResult would need it.
+    public interface IAsyncResult
+    {
+        bool IsCompleted { get; }
+        object AsyncState { get; }
+        bool CompletedSynchronously { get; }
+    }
     public delegate void AsyncCallback(IAsyncResult ar);
 
     public abstract class Delegate : ICloneable

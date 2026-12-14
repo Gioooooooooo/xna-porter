@@ -398,6 +398,13 @@ uint8_t cil_file_exists(cil_string* path);
 void cil_io_set_root(const char* root);
 const char* cil_io_root(void);
 char* cil_io_resolve(cil_string* path);
+/* directories and file metadata (System.IO.Directory/DirectoryInfo/FileInfo, IsolatedStorage) */
+int32_t cil_path_kind(cil_string* path);            /* 0 missing, 1 file, 2 directory */
+int64_t cil_file_size(cil_string* path);            /* -1 if not a file */
+uint8_t cil_file_delete(cil_string* path);
+uint8_t cil_dir_delete(cil_string* path);
+uint8_t cil_dir_create(cil_string* path);           /* with missing parents */
+cil_string* cil_dir_list(cil_string* path, int32_t kind); /* '\n'-separated names; 1 files, 2 dirs */
 
 /* ---- reflection support: name of a type descriptor (System.Type.GetTypeFromHandle) ---- */
 cil_string* cil_type_name_of(intptr_t td);
@@ -450,6 +457,13 @@ uint8_t cil_valuetype_equals(cil_object* a, cil_object* b);
 int32_t cil_valuetype_hashcode(cil_object* a);
 cil_string* cil_enum_tostring(cil_object* e);
 int32_t cil_array_length(cil_array* a);
+void cil_array_reverse(cil_array* a, int32_t index, int32_t n);
+uint8_t cil_enum_is_unsigned(cil_object* e);
+int32_t cil_enum_size(cil_object* e);
+uint8_t cil_type_is_enum(intptr_t td);
+cil_object* cil_enum_parse(intptr_t td, cil_string* s, uint8_t ignore_case, int32_t* status);
+uint8_t cil_enum_has_name(intptr_t td, cil_string* name);
+uint8_t cil_enum_has_value(intptr_t td, int64_t value);
 
 #ifdef __cplusplus
 }

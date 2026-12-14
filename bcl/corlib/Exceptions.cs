@@ -37,6 +37,12 @@ namespace System
         public SystemException(string message, Exception innerException) : base(message, innerException) { }
     }
 
+    public class RankException : SystemException
+    {
+        public RankException() : base("Attempted to operate on an array with the incorrect number of dimensions.") { }
+        public RankException(string message) : base(message) { }
+    }
+
     public class ArithmeticException : SystemException
     {
         public ArithmeticException() : base("Overflow or underflow in the arithmetic operation.") { }

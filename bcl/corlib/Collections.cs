@@ -385,6 +385,7 @@ namespace System.Collections.Generic
             for (int i = 0; i < _size; i++) r.Add(converter(_items[i]));
             return r;
         }
+        public System.Collections.ObjectModel.ReadOnlyCollection<T> AsReadOnly() { return new System.Collections.ObjectModel.ReadOnlyCollection<T>(this); }
         public List<T> GetRange(int index, int count)
         {
             if (index < 0 || count < 0 || _size - index < count) throw new ArgumentOutOfRangeException("index");
@@ -811,6 +812,11 @@ namespace System.Collections.Generic
 
         public Queue() { }
         public Queue(int capacity) { _array = new T[capacity < 1 ? 1 : capacity]; }
+        public Queue(IEnumerable<T> collection)
+        {
+            if (collection == null) throw new ArgumentNullException("collection");
+            foreach (T x in collection) Enqueue(x);
+        }
         public int Count { get { return _size; } }
         public void Enqueue(T item)
         {
@@ -862,6 +868,13 @@ namespace System.Collections.Generic
         private T[] _array = new T[4];
         private int _size, _version;
 
+        public Stack() { }
+        public Stack(int capacity) { _array = new T[capacity < 1 ? 1 : capacity]; }
+        public Stack(IEnumerable<T> collection)
+        {
+            if (collection == null) throw new ArgumentNullException("collection");
+            foreach (T x in collection) Push(x);
+        }
         public int Count { get { return _size; } }
         public void Push(T item)
         {

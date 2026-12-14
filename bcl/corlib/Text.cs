@@ -143,6 +143,13 @@ namespace System.Text
             for (int i = 0; i < length; i++) if (chars[i] == oldChar) chars[i] = newChar;
             return this;
         }
+        public StringBuilder Replace(char oldChar, char newChar, int startIndex, int count)
+        {
+            if (startIndex < 0 || startIndex > length) throw new ArgumentOutOfRangeException("startIndex", "Index was out of range. Must be non-negative and less than or equal to the size of the collection.");
+            if (count < 0 || startIndex > length - count) throw new ArgumentOutOfRangeException("count", "Index was out of range. Must be non-negative and less than or equal to the size of the collection.");
+            for (int i = startIndex; i < startIndex + count; i++) if (chars[i] == oldChar) chars[i] = newChar;
+            return this;
+        }
         public StringBuilder Replace(string oldValue, string newValue)
         {
             string s = ToString().Replace(oldValue, newValue);

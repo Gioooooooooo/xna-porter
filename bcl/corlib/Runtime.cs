@@ -74,14 +74,19 @@ namespace System
             }
         }
         public virtual System.Reflection.Assembly Assembly { get { return System.Reflection.Assembly.Program; } }
+        public virtual string AssemblyQualifiedName { get { return FullName + ", " + Assembly.FullName; } }
+        /// <summary>The type descriptor behind this Type (typeof, GetType()), zero for a type known only by name.</summary>
+        internal virtual IntPtr TypeHandleValue { get { return IntPtr.Zero; } }
+        public RuntimeTypeHandle TypeHandle { get { RuntimeTypeHandle h; h.value = TypeHandleValue; return h; } }
+        public bool IsEnum { get { IntPtr td = TypeHandleValue; return td != IntPtr.Zero && RT.IsEnumType(td); } }
 
         public static Type GetTypeFromHandle(RuntimeTypeHandle handle)
         {
             if (handle.value == IntPtr.Zero) return null;
-            return new RuntimeType(RTX.TypeNameOf(handle.value));
+            return new RuntimeType(RTX.TypeNameOf(handle.value), handle.value);
         }
 
-        internal static Type OfObject(object o) { return new RuntimeType(RTX.TypeNameOf(RTX.TypeHandleOf(o))); }
+        internal static Type OfObject(object o) { IntPtr td = RTX.TypeHandleOf(o); return new RuntimeType(RTX.TypeNameOf(td), td); }
 
         public static bool operator ==(Type a, Type b)
         {
@@ -106,8 +111,11 @@ namespace System
     internal sealed class RuntimeType : Type
     {
         private readonly string name;
+        private readonly IntPtr td;
         internal RuntimeType(string name) { this.name = name; }
+        internal RuntimeType(string name, IntPtr td) { this.name = name; this.td = td; }
         public override string FullName { get { return name; } }
+        internal override IntPtr TypeHandleValue { get { return td; } }
     }
 
     public struct RuntimeTypeHandle
@@ -144,7 +152,22 @@ namespace System.Reflection
         public abstract object Invoke(object obj, object[] parameters);
     }
 
-    public abstract class MethodInfo : MethodBase { }
+    public abstract class MethodInfo : MethodBase
+    {
+        public override bool Equals(object obj)
+        {
+            MethodInfo m = obj as MethodInfo;
+            return (object)m != null && m.Name == Name && m.DeclaringType == DeclaringType;
+        }
+        public override int GetHashCode() { return Name.GetHashCode(); }
+        public static bool operator ==(MethodInfo left, MethodInfo right)
+        {
+            if ((object)left == (object)right) return true;
+            if ((object)left == null || (object)right == null) return false;
+            return left.Equals(right);
+        }
+        public static bool operator !=(MethodInfo left, MethodInfo right) { return !(left == right); }
+    }
 
     internal sealed class RuntimeMethodInfo : MethodInfo
     {
@@ -175,6 +198,16 @@ namespace System.Resources
         private readonly Dictionary<string, Dictionary<string, string>> cultures = new Dictionary<string, Dictionary<string, string>>();
 
         protected ResourceManager() { }
+        /// <summary>A resource manager over an assembly's embedded resources: reads &lt;baseName&gt;.resources
+        /// (and &lt;baseName&gt;.&lt;language&gt;.resources) from the title folder, where the porter puts the
+        /// manifest resources it extracts.</summary>
+        public ResourceManager(string baseName, System.Reflection.Assembly assembly)
+        {
+            if (baseName == null) throw new ArgumentNullException("baseName");
+            if (assembly == null) throw new ArgumentNullException("assembly");
+            this.baseName = baseName;
+            dir = "";
+        }
         private ResourceManager(string baseName, string dir)
         {
             this.baseName = baseName;

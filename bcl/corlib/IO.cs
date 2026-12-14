@@ -145,6 +145,27 @@ namespace System.IO
         public static FileStream OpenRead(string path) { return new FileStream(path, FileMode.Open, FileAccess.Read); }
         public static FileStream Create(string path) { return new FileStream(path, FileMode.Create, FileAccess.ReadWrite); }
         public static bool Exists(string path) { return path != null && IORT.Exists(path); }
+        public static void Delete(string path)
+        {
+            if (path == null) throw new ArgumentNullException("path");
+            if (DirRT.PathKind(path) == 1 && !DirRT.DeleteFile(path)) throw new IOException("Cannot delete the file '" + path + "'.");
+        }
+        public static StreamReader OpenText(string path) { return new StreamReader(path); }
+        public static StreamWriter CreateText(string path) { return new StreamWriter(path, false); }
+        public static StreamWriter AppendText(string path) { return new StreamWriter(path, true); }
+        public static string ReadAllText(string path) { using (var r = new StreamReader(path)) return r.ReadToEnd(); }
+        public static string[] ReadAllLines(string path)
+        {
+            var lines = new System.Collections.Generic.List<string>();
+            using (var r = new StreamReader(path)) { string l; while ((l = r.ReadLine()) != null) lines.Add(l); }
+            return lines.ToArray();
+        }
+        public static void WriteAllText(string path, string contents) { using (var w = new StreamWriter(path, false)) w.Write(contents); }
+        public static void WriteAllBytes(string path, byte[] bytes)
+        {
+            if (bytes == null) throw new ArgumentNullException("bytes");
+            using (var f = Create(path)) f.Write(bytes, 0, bytes.Length);
+        }
         public static byte[] ReadAllBytes(string path)
         {
             using (var f = OpenRead(path))
@@ -279,7 +300,7 @@ namespace System.Text
 {
     public abstract class Encoding
     {
-        private static readonly Encoding utf8 = new UTF8Encoding();
+        private static readonly Encoding utf8 = new UTF8Encoding(true);
         public static Encoding UTF8 { get { return utf8; } }
         public abstract byte[] GetBytes(string s);
         public abstract string GetString(byte[] bytes, int index, int count);
@@ -288,6 +309,11 @@ namespace System.Text
 
     public class UTF8Encoding : Encoding
     {
+        private readonly bool bom;
+        public UTF8Encoding() { }
+        public UTF8Encoding(bool encoderShouldEmitUTF8Identifier) { bom = encoderShouldEmitUTF8Identifier; }
+        internal bool EmitsBom { get { return bom; } }
+        public byte[] GetPreamble() { return bom ? new byte[] { 0xEF, 0xBB, 0xBF } : new byte[0]; }
         public override byte[] GetBytes(string s)
         {
             int n = 0;

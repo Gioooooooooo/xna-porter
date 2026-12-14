@@ -18,6 +18,55 @@ namespace System
         private long _ticks;
         public TimeSpan(long ticks) { _ticks = ticks; }
         public TimeSpan(int hours, int minutes, int seconds) { _ticks = hours * TicksPerHour + minutes * TicksPerMinute + seconds * TicksPerSecond; }
+        public TimeSpan(int days, int hours, int minutes, int seconds) : this(days, hours, minutes, seconds, 0) { }
+        public TimeSpan(int days, int hours, int minutes, int seconds, int milliseconds)
+        {
+            _ticks = days * TicksPerDay + hours * TicksPerHour + minutes * TicksPerMinute + seconds * TicksPerSecond + milliseconds * TicksPerMillisecond;
+        }
+        public static readonly TimeSpan MaxValue = new TimeSpan(long.MaxValue);
+        public static readonly TimeSpan MinValue = new TimeSpan(long.MinValue);
+        public double TotalDays { get { return (double)_ticks / TicksPerDay; } }
+        // .NET Core 3.0+ semantics: full tick precision, truncated toward zero
+        static TimeSpan Interval(double value, long scale)
+        {
+            if (value != value) throw new ArgumentException("TimeSpan does not accept floating point Not-a-Number values.");
+            double ticks = value * scale;
+            if (ticks > long.MaxValue || ticks < long.MinValue) throw new OverflowException("TimeSpan overflowed because the duration is too long.");
+            return new TimeSpan((long)ticks);
+        }
+        public static TimeSpan FromMinutes(double v) { return Interval(v, TicksPerMinute); }
+        public static TimeSpan FromHours(double v) { return Interval(v, TicksPerHour); }
+        public static TimeSpan FromDays(double v) { return Interval(v, TicksPerDay); }
+        public TimeSpan Add(TimeSpan ts) { return new TimeSpan(_ticks + ts._ticks); }
+        public TimeSpan Subtract(TimeSpan ts) { return new TimeSpan(_ticks - ts._ticks); }
+        public TimeSpan Negate() { return new TimeSpan(-_ticks); }
+        public TimeSpan Duration() { return new TimeSpan(_ticks < 0 ? -_ticks : _ticks); }
+        public static TimeSpan operator -(TimeSpan t) { return new TimeSpan(-t._ticks); }
+        public static int Compare(TimeSpan a, TimeSpan b) { return a.CompareTo(b); }
+        public override string ToString()
+        {
+            // [-][d.]hh:mm:ss[.fffffff], like .NET's constant ("c") format
+            long t = _ticks;
+            var sb = new System.Text.StringBuilder();
+            ulong u = t < 0 ? (ulong)(-(t + 1)) + 1 : (ulong)t;
+            if (t < 0) sb.Append('-');
+            ulong days = u / (ulong)TicksPerDay;
+            ulong rem = u % (ulong)TicksPerDay;
+            if (days != 0) { sb.Append(days.ToString()); sb.Append('.'); }
+            Two(sb, (int)(rem / (ulong)TicksPerHour)); sb.Append(':');
+            Two(sb, (int)(rem / (ulong)TicksPerMinute % 60)); sb.Append(':');
+            Two(sb, (int)(rem / (ulong)TicksPerSecond % 60));
+            int frac = (int)(rem % (ulong)TicksPerSecond);
+            if (frac != 0)
+            {
+                sb.Append('.');
+                string f = frac.ToString();
+                for (int i = f.Length; i < 7; i++) sb.Append('0');
+                sb.Append(f);
+            }
+            return sb.ToString();
+        }
+        static void Two(System.Text.StringBuilder sb, int v) { sb.Append((char)('0' + v / 10)); sb.Append((char)('0' + v % 10)); }
         public long Ticks { get { return _ticks; } }
         public int Milliseconds { get { return (int)((_ticks / TicksPerMillisecond) % 1000); } }
         public int Seconds { get { return (int)((_ticks / TicksPerSecond) % 60); } }
@@ -56,8 +105,64 @@ namespace System
         public static TimeSpan operator -(DateTime a, DateTime b) { return new TimeSpan(a._ticks - b._ticks); }
         public static bool operator ==(DateTime a, DateTime b) { return a._ticks == b._ticks; }
         public static bool operator !=(DateTime a, DateTime b) { return a._ticks != b._ticks; }
+        public static bool operator <(DateTime a, DateTime b) { return a._ticks < b._ticks; }
+        public static bool operator >(DateTime a, DateTime b) { return a._ticks > b._ticks; }
+        public static bool operator <=(DateTime a, DateTime b) { return a._ticks <= b._ticks; }
+        public static bool operator >=(DateTime a, DateTime b) { return a._ticks >= b._ticks; }
+        public static DateTime operator +(DateTime d, TimeSpan t) { return new DateTime(d._ticks + t.Ticks); }
+        public static DateTime operator -(DateTime d, TimeSpan t) { return new DateTime(d._ticks - t.Ticks); }
+        public DateTime Add(TimeSpan value) { return new DateTime(_ticks + value.Ticks); }
+        public DateTime AddTicks(long value) { return new DateTime(_ticks + value); }
+        // .NET 7+ semantics: whole units, then the fraction, at tick precision
+        DateTime AddScaled(double value, long ticksPerUnit)
+        {
+            double whole = Math.Truncate(value);
+            long ticks = (long)whole * ticksPerUnit + (long)((value - whole) * ticksPerUnit);
+            return new DateTime(_ticks + ticks);
+        }
+        public DateTime AddMilliseconds(double value) { return AddScaled(value, TimeSpan.TicksPerMillisecond); }
+        public DateTime AddSeconds(double value) { return AddScaled(value, TimeSpan.TicksPerSecond); }
+        public DateTime AddMinutes(double value) { return AddScaled(value, TimeSpan.TicksPerMinute); }
+        public DateTime AddHours(double value) { return AddScaled(value, TimeSpan.TicksPerHour); }
+        public DateTime AddDays(double value) { return AddScaled(value, TimeSpan.TicksPerDay); }
+        public TimeSpan Subtract(DateTime value) { return new TimeSpan(_ticks - value._ticks); }
+        public DateTime Subtract(TimeSpan value) { return new DateTime(_ticks - value.Ticks); }
+        public int CompareTo(DateTime value) { return _ticks < value._ticks ? -1 : (_ticks > value._ticks ? 1 : 0); }
+        public static int Compare(DateTime a, DateTime b) { return a.CompareTo(b); }
         public override bool Equals(object o) { return o is DateTime && ((DateTime)o)._ticks == _ticks; }
         public override int GetHashCode() { return (int)_ticks ^ (int)(_ticks >> 32); }
+    }
+
+    public enum PlatformID { Win32S = 0, Win32Windows = 1, Win32NT = 2, WinCE = 3, Unix = 4, Xbox = 5, MacOSX = 6 }
+
+    public sealed class Version
+    {
+        private readonly int major, minor, build, revision;
+        public Version(int major, int minor) : this(major, minor, -1, -1) { }
+        public Version(int major, int minor, int build) : this(major, minor, build, -1) { }
+        public Version(int major, int minor, int build, int revision) { this.major = major; this.minor = minor; this.build = build; this.revision = revision; }
+        public int Major { get { return major; } }
+        public int Minor { get { return minor; } }
+        public int Build { get { return build; } }
+        public int Revision { get { return revision; } }
+        public override string ToString()
+        {
+            string s = major.ToString() + "." + minor.ToString();
+            if (build >= 0) { s += "." + build.ToString(); if (revision >= 0) s += "." + revision.ToString(); }
+            return s;
+        }
+    }
+
+    /// <summary>The ported games were built for the Xbox 360 and keep taking their Xbox code paths:
+    /// Environment.OSVersion reports PlatformID.Xbox (2.0.0.0, the 360's .NET Compact Framework).</summary>
+    public sealed class OperatingSystem
+    {
+        private readonly PlatformID platform;
+        private readonly Version version;
+        public OperatingSystem(PlatformID platform, Version version) { this.platform = platform; this.version = version; }
+        public PlatformID Platform { get { return platform; } }
+        public Version Version { get { return version; } }
+        public override string ToString() { return (platform == PlatformID.Xbox ? "Microsoft Xbox " : "Unknown ") + version.ToString(); }
     }
 }
 

@@ -53,6 +53,13 @@ namespace Cil2C.Runtime
         [RuntimeImport("cil_gc_collect")] internal static extern void GCCollect();
         [RuntimeImport("cil_gc_total_memory")] internal static extern long GCTotalMemory();
         [RuntimeImport("cil_platform_ticks")] internal static extern long Ticks();
+        [RuntimeImport("cil_array_reverse")] internal static extern void ArrayReverse(System.Array a, int index, int length);
+        [RuntimeImport("cil_enum_is_unsigned")] internal static extern bool EnumUnsigned(object e);
+        [RuntimeImport("cil_enum_size")] internal static extern int EnumSize(object e);
+        [RuntimeImport("cil_type_is_enum")] internal static extern bool IsEnumType(System.IntPtr td);
+        [RuntimeImport("cil_enum_parse")] internal static extern object EnumParse(System.IntPtr td, string value, bool ignoreCase, out int status);
+        [RuntimeImport("cil_enum_has_name")] internal static extern bool EnumHasName(System.IntPtr td, string name);
+        [RuntimeImport("cil_enum_has_value")] internal static extern bool EnumHasValue(System.IntPtr td, long value);
     }
 }
 
@@ -73,6 +80,9 @@ namespace System
             return objA.Equals(objB);
         }
         public static bool ReferenceEquals(object objA, object objB) { return objA == objB; }
+        // Finalizers never run (the collector does not track them); the slot exists so that
+        // game destructors (overrides calling base.Finalize()) compile.
+        ~Object() { }
     }
 
     public abstract class ValueType
@@ -82,8 +92,53 @@ namespace System
         public override string ToString() { return RT.TypeName(this); }
     }
 
-    public abstract class Enum : ValueType
+    public abstract class Enum : ValueType, IComparable
     {
+        public int CompareTo(object target)
+        {
+            if (target == null) return 1;
+            if (!RT.SameType(this, target)) throw new ArgumentException("Object must be the same type as the enum. The type passed in was '" + target.GetType().FullName + "'; the enum type was '" + GetType().FullName + "'.");
+            long a = RT.EnumValue(this), b = RT.EnumValue(target);
+            // byte/sbyte/short/ushort compare by subtraction in .NET (Byte.CompareTo returns the difference)
+            if (RT.EnumSize(this) <= 2) return (int)(a - b);
+            if (RT.EnumUnsigned(this)) return (ulong)a < (ulong)b ? -1 : ((ulong)a > (ulong)b ? 1 : 0);
+            return a < b ? -1 : (a > b ? 1 : 0);
+        }
+        public static object Parse(Type enumType, string value) { return Parse(enumType, value, false); }
+        public static object Parse(Type enumType, string value, bool ignoreCase)
+        {
+            if (enumType == null) throw new ArgumentNullException("enumType");
+            if (value == null) throw new ArgumentNullException("value");
+            IntPtr td = enumType.TypeHandleValue;
+            if (td == IntPtr.Zero || !RT.IsEnumType(td)) throw new ArgumentException("Type provided must be an Enum.", "enumType");
+            int status;
+            object r = RT.EnumParse(td, value, ignoreCase, out status);
+            if (status == 1) throw new ArgumentException("Must specify valid information for parsing in the string.", "value");
+            if (status == 2) throw new ArgumentException("Requested value '" + value + "' was not found.");
+            if (status == 3) throw new OverflowException("Value was either too large or too small for the enum type.");
+            return r;
+        }
+        public static bool IsDefined(Type enumType, object value)
+        {
+            if (enumType == null) throw new ArgumentNullException("enumType");
+            if (value == null) throw new ArgumentNullException("value");
+            IntPtr td = enumType.TypeHandleValue;
+            if (td == IntPtr.Zero || !RT.IsEnumType(td)) throw new ArgumentException("Type provided must be an Enum.", "enumType");
+            string s = value as string;
+            if (s != null) { int st; RT.EnumParse(td, s, false, out st); return st == 0 && RT.EnumHasName(td, s); }
+            Enum e = value as Enum;
+            long v;
+            if (e != null) v = RT.EnumValue(e);
+            else if (value is int) v = (int)value;
+            else if (value is long) v = (long)value;
+            else if (value is short) v = (short)value;
+            else if (value is byte) v = (byte)value;
+            else if (value is uint) v = (uint)value;
+            else if (value is ushort) v = (ushort)value;
+            else if (value is sbyte) v = (sbyte)value;
+            else throw new ArgumentException("Enum underlying type and the object must be same type or object must be a String.");
+            return RT.EnumHasValue(td, v);
+        }
         public override string ToString() { return RT.EnumToString(this); }
         public override int GetHashCode() { long v = RT.EnumValue(this); return (int)v ^ (int)(v >> 32); }
         public override bool Equals(object obj) { return obj != null && RT.SameType(this, obj) && RT.EnumValue(this) == RT.EnumValue(obj); }
@@ -126,8 +181,22 @@ namespace System
         public static explicit operator T(Nullable<T> value) { return value.Value; }
     }
 
-    public abstract class Array
+    public abstract class Array : ICloneable
     {
+        public object Clone() { return RT.Clone(this); }
+        public static void Reverse(Array array)
+        {
+            if (array == null) throw new ArgumentNullException("array");
+            Reverse(array, 0, array.Length);
+        }
+        public static void Reverse(Array array, int index, int length)
+        {
+            if (array == null) throw new ArgumentNullException("array");
+            if (array.Rank != 1) throw new RankException("Only single dimensional arrays are supported for the requested action.");
+            if (index < 0 || length < 0) throw new ArgumentOutOfRangeException(index < 0 ? "index" : "length", "Non-negative number required.");
+            if (index > array.Length - length) throw new ArgumentException("Offset and length were out of bounds for the array or count is greater than the number of elements from index to the end of the source collection.");
+            RT.ArrayReverse(array, index, length);
+        }
         public int Length { get { return RT.ArrayLength(this); } }
         public long LongLength { get { return RT.ArrayLength(this); } }
         public int Rank { get { return RT.ArrayRank(this); } }
@@ -178,6 +247,7 @@ namespace System
         }
         public static void Reverse<T>(T[] array)
         {
+            if (array == null) throw new ArgumentNullException("array");
             int i = 0, j = array.Length - 1;
             while (i < j) { T t = array[i]; array[i] = array[j]; array[j] = t; i++; j--; }
         }
@@ -257,6 +327,8 @@ namespace System
         public static string NewLine { get { return "\n"; } }
         public static int TickCount { get { return (int)(RT.Ticks() / 10000); } }
         public static int ProcessorCount { get { return System.Threading.ThreadNative.ProcessorCount(); } }
+        private static OperatingSystem os;
+        public static OperatingSystem OSVersion { get { if (os == null) os = new OperatingSystem(PlatformID.Xbox, new Version(2, 0, 0, 0)); return os; } }
     }
 
     public static class Math
