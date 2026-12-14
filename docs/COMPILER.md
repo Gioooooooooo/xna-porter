@@ -430,7 +430,34 @@ Result on 2026-12-14: **48/48 passed** (24 programs x 2 configurations).
 the TTY output with .NET's output. On the PPU the runtime prints an end marker
 (`cil2c: exit code N`) after the program's output. Results: see the table below.
 
-PS3_RESULTS_PLACEHOLDER
+Run on 2026-12-14 (RPCS3, release configuration, `ppu-gcc` + PSL1GHT): **24/24 identical to .NET**.
+
+| Test | Result | Lines | Exit code |
+| --- | --- | ---: | ---: |
+| 01_hello | PASS | 20 | 3 |
+| 02_int_arith | PASS | 83 | 0 |
+| 03_float | PASS | 95 | 0 |
+| 04_control_flow | PASS | 40 | 0 |
+| 05_classes | PASS | 31 | 0 |
+| 06_structs | PASS | 18 | 0 |
+| 07_boxing_enums | PASS | 29 | 0 |
+| 08_arrays | PASS | 25 | 0 |
+| 09_strings | PASS | 36 | 0 |
+| 10_generics | PASS | 14 | 0 |
+| 11_collections | PASS | 28 | 0 |
+| 12_delegates | PASS | 19 | 0 |
+| 13_exceptions | PASS | 36 | 0 |
+| 14_gc_stress | PASS | 6 | 0 |
+| 15_static_init | PASS | 9 | 0 |
+| 16_iterators | PASS | 11 | 0 |
+| 17_interfaces | PASS | 15 | 0 |
+| 18_algorithms | PASS | 7 | 0 |
+| 19_io_misc | PASS | 15 | 0 |
+| 20_threads | PASS | 24 | 0 |
+| 21_gc_threads | PASS | 9 | 0 |
+| 22_generic_virtual | PASS | 16 | 0 |
+| 23_bcl_more | PASS | 37 | 0 |
+| 24_xml | PASS | 46 | 0 |
 
 ## Link report against the game
 
