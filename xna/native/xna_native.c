@@ -104,12 +104,14 @@ static struct {
     int nshots;
     int exit_frame;
     int log_every;
-    struct { int from, to; uint32_t buttons; } input[MAX_INPUTS];
+    struct { int from, to, period, len; uint32_t buttons; } input[MAX_INPUTS];   /* period 0: held throughout */
     int ninput;
     int frame;                 /* frame being built (input applies to it) */
     int64_t last_log_ticks;
     int last_log_frame;
     int quit;
+    int vram_limit_mb;         /* vram_limit=N: cap RSX local memory for textures (cmgfx_set_local_limit) */
+    int novsync;               /* novsync=1: present without waiting for vblank */
 } A = { {0}, 0, -1, 300 };
 
 static uint32_t button_by_name(const char* n, size_t len)
@@ -139,13 +141,20 @@ static void parse_setting(const char* key, const char* val)
         A.exit_frame = atoi(val);
     } else if (strcmp(key, "log_every") == 0) {
         A.log_every = atoi(val);
+    } else if (strcmp(key, "vram_limit") == 0) {
+        A.vram_limit_mb = atoi(val);
+    } else if (strcmp(key, "novsync") == 0) {
+        A.novsync = atoi(val);
     } else if (strcmp(key, "input") == 0) {
         const char* p = val;
         while (*p && A.ninput < MAX_INPUTS) {
-            int from = atoi(p), to = from;
+            int from = atoi(p), to = from, period = 0, len = 0;
             uint32_t b = 0;
             while (*p >= '0' && *p <= '9') p++;
             if (*p == '-') { p++; to = atoi(p); while (*p >= '0' && *p <= '9') p++; }
+            /* from-to/period/len: held for len frames out of every period frames */
+            if (*p == '/') { p++; period = atoi(p); while (*p >= '0' && *p <= '9') p++; len = 1; }
+            if (*p == '/') { p++; len = atoi(p); while (*p >= '0' && *p <= '9') p++; }
             if (*p == ':') p++;
             for (;;) {
                 const char* s = p;
@@ -155,18 +164,41 @@ static void parse_setting(const char* key, const char* val)
                 break;
             }
             A.input[A.ninput].from = from; A.input[A.ninput].to = to; A.input[A.ninput].buttons = b;
+            A.input[A.ninput].period = period; A.input[A.ninput].len = len;
             A.ninput++;
             if (*p == ';' || *p == ',') p++;
         }
     }
 }
 
+/* environment overrides (PC): XNA_<KEY>, or the older CM_<KEY> names */
+static const char* automation_env(const char* key)
+{
+#if defined(__PPU__)
+    (void)key;
+    return NULL;
+#else
+    char name[64];
+    const char* v;
+    snprintf(name, sizeof(name), "XNA_%s", key);
+    if ((v = getenv(name)) != NULL) return v;
+    snprintf(name, sizeof(name), "CM_%s", key);
+    return getenv(name);
+#endif
+}
+
 static void load_automation(void)
 {
     char path[1100];
     FILE* f;
-    snprintf(path, sizeof(path), "%scm_autotest.txt", cil_io_root());
+    /* <title>/xna_autotest.txt (written by tools/xnaport.py --autotest); cm_autotest.txt is the
+       name the Charlie Murder bring-up used */
+    snprintf(path, sizeof(path), "%sxna_autotest.txt", cil_io_root());
     f = fopen(path, "rb");
+    if (!f) {
+        snprintf(path, sizeof(path), "%scm_autotest.txt", cil_io_root());
+        f = fopen(path, "rb");
+    }
     if (f) {
         static char line[16384];
         logf_("xna: automation settings from %s\n", path);
@@ -180,15 +212,15 @@ static void load_automation(void)
         }
         fclose(f);
     }
-#if !defined(__PPU__)
     {
         const char* v;
-        if ((v = getenv("CM_SHOTS")) != NULL) { A.nshots = 0; parse_setting("shots", v); }
-        if ((v = getenv("CM_EXIT")) != NULL) parse_setting("exit", v);
-        if ((v = getenv("CM_LOG_EVERY")) != NULL) parse_setting("log_every", v);
-        if ((v = getenv("CM_INPUT")) != NULL) { A.ninput = 0; parse_setting("input", v); }
+        if ((v = automation_env("SHOTS")) != NULL) { A.nshots = 0; parse_setting("shots", v); }
+        if ((v = automation_env("EXIT")) != NULL) parse_setting("exit", v);
+        if ((v = automation_env("LOG_EVERY")) != NULL) parse_setting("log_every", v);
+        if ((v = automation_env("VRAM_LIMIT")) != NULL) parse_setting("vram_limit", v);
+        if ((v = automation_env("NOVSYNC")) != NULL) parse_setting("novsync", v);
+        if ((v = automation_env("INPUT")) != NULL) { A.ninput = 0; parse_setting("input", v); }
     }
-#endif
     if (A.nshots || A.exit_frame >= 0 || A.ninput)
         logf_("xna: automation: %d screenshot frames, exit at %d, %d input ranges\n", A.nshots, A.exit_frame, A.ninput);
 }
@@ -198,7 +230,9 @@ static uint32_t scripted_buttons(void)
     uint32_t b = 0;
     int i;
     for (i = 0; i < A.ninput; i++)
-        if (A.frame >= A.input[i].from && A.frame <= A.input[i].to) b |= A.input[i].buttons;
+        if (A.frame >= A.input[i].from && A.frame <= A.input[i].to &&
+            (A.input[i].period <= 0 || (A.frame - A.input[i].from) % A.input[i].period < A.input[i].len))
+            b |= A.input[i].buttons;
     return b;
 }
 
@@ -254,7 +288,8 @@ static void screenshot(int frame)
 
 #if defined(__PPU__)
 #ifndef XNA_PS3_TITLE_DIR
-#define XNA_PS3_TITLE_DIR "/dev_hdd0/game/CMUR00001/USRDIR"   /* when argv[0] is not a path */
+/* when argv[0] is not a path; ps3/port/Makefile defines it from the title ID */
+#define XNA_PS3_TITLE_DIR "/dev_hdd0/game/XNAP00001/USRDIR"
 #endif
 static volatile int g_exit_requested;
 static void sysutil_cb(u64 status, u64 param, void* usrdata)
@@ -287,7 +322,7 @@ void xna_platform_init(void)
     }
     {
         char lp[1100];
-        snprintf(lp, sizeof(lp), "%scm_log.txt", cil_io_root());
+        snprintf(lp, sizeof(lp), "%sxna_log.txt", cil_io_root());
         cil_platform_set_log_file(lp);
     }
     sysUtilRegisterCallback(SYSUTIL_EVENT_SLOT0, sysutil_cb, NULL);
@@ -334,9 +369,11 @@ void xna_frame_end(int32_t frame)
         cmgfx_stats st;
         cmgfx_get_stats(&st);
         if (A.last_log_ticks != 0 && secs > 0)
-            logf_("xna: frame %d, %.1f fps, managed heap %.1f MB, %u textures %.1f MB in video memory\n", frame,
+            logf_("xna: frame %d, %.1f fps, managed heap %.1f MB, %u textures %.1f MB in video memory, "
+                  "%u %.1f MB in main memory\n", frame,
                   (double)(frame - A.last_log_frame) / secs, (double)cil_gc_total_memory() / 1048576.0,
-                  (unsigned)st.textures_alive, (double)st.local_bytes_in_use / 1048576.0);
+                  (unsigned)(st.textures_alive - st.textures_in_main), (double)st.local_bytes_in_use / 1048576.0,
+                  (unsigned)st.textures_in_main, (double)st.main_bytes_in_use / 1048576.0);
         else
             logf_("xna: frame %d\n", frame);
         A.last_log_ticks = now;
@@ -380,10 +417,19 @@ void xna_make_dir(cil_string* path)
 
 /* ------------------------------------------------------------------ graphics */
 
+static void cmgfx_log_line(const char* text) { logf_("%s", text); }
+
 int32_t xna_gfx_init(int32_t width, int32_t height, int32_t vsync)
 {
-    int rc = cmgfx_init_default((uint32_t)width, (uint32_t)height, (uint32_t)vsync);
+    int rc;
+    cmgfx_set_log(cmgfx_log_line);   /* cmgfx's messages go to the run log too (xna_log.txt on the PS3) */
+    if (A.novsync) vsync = 0;
+    rc = cmgfx_init_default((uint32_t)width, (uint32_t)height, (uint32_t)vsync);
     logf_("xna: cmgfx_init_default(%d, %d, vsync %d) -> %d\n", width, height, vsync, rc);
+    if (rc == 0 && A.vram_limit_mb > 0) {
+        cmgfx_set_local_limit((uint32_t)A.vram_limit_mb << 20);
+        logf_("xna: automation: video memory for textures and render targets capped at %d MB\n", A.vram_limit_mb);
+    }
     return rc;
 }
 
@@ -435,6 +481,14 @@ intptr_t xna_tex_load_file(cil_string* path, int32_t* width, int32_t* height, in
         g_tex_count++;
         *width = (int32_t)cmgfx_texture_width(t);
         *height = (int32_t)cmgfx_texture_height(t);
+        if (cmgfx_texture_in_main_memory(t)) {
+            cmgfx_stats st;
+            size_t rl = strlen(cil_io_root());
+            cmgfx_get_stats(&st);
+            logf_("xna: texture %s %dx%d (%ld KB) -> main memory (video %.1f MB, main %.1f MB)\n",
+                  strncmp(p, cil_io_root(), rl) == 0 ? p + rl : p, *width, *height, n / 1024,
+                  (double)st.local_bytes_in_use / 1048576.0, (double)st.main_bytes_in_use / 1048576.0);
+        }
     }
     free(p);
     *err = e;

@@ -7,12 +7,20 @@
  * ("Binding C# to C"): bool -> uint8_t, string -> cil_string*, arrays -> cil_array*,
  * IntPtr -> intptr_t, out T -> T*.
  *
- * Test automation (both targets), read from <title>/cm_autotest.txt (key=value lines) and,
- * on the PC, from environment variables of the same name in upper case with a CM_ prefix:
+ * Test automation (both targets), read from <title>/xna_autotest.txt (key=value lines; the
+ * older name cm_autotest.txt is read when it is missing) and, on the PC, from environment
+ * variables of the same name in upper case with an XNA_ (or the older CM_) prefix.
+ * tools/xnaport.py --run writes the file from a profile preset or its options.
  *   shots=60,600,1200    frames whose presented image is saved as <title>/shots/shot_NNNNN.bmp
  *   exit=1800            leave the game loop after that frame
  *   input=600-605:START;900-910:A+LEFT   buttons held on pad 0 during frame ranges
- *   log_every=300        print frame number and frame rate every N frames
+ *                        (from-to/P/L:X = held L frames out of every P, e.g. mashing X;
+ *                        LL/LR/LU/LD = left stick, LT/RT = triggers)
+ *   log_every=300        frame number, frame rate, managed heap and texture memory every N frames
+ *   vram_limit=96        cap the RSX local memory for textures and render targets (MB):
+ *                        textures beyond it go to mapped main memory (cmgfx_set_local_limit)
+ *   novsync=1            present without waiting for vblank
+ * On the PS3 the run log is also written to <title>/xna_log.txt.
  */
 #ifndef XNA_NATIVE_H
 #define XNA_NATIVE_H
