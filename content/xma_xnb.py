@@ -10,7 +10,8 @@ SoundEffectReader data (after the 7-bit type id, little-endian framing):
     i32 loop start, i32 loop length    in samples
     i32 duration                       milliseconds
 
-SongReader data: string stream file name (relative to the .xnb), i32 duration (ms); the
+SongReader data: string stream file name (relative to the .xnb), then the duration (ms) as an
+object (7-bit type id of Int32Reader, i32); the
 stream file (WMA on Windows) is decoded with FFmpeg.
 
 Outputs, next to the asset (same layout as a .cmwb, content/xma_banks.py):
@@ -121,7 +122,13 @@ def read_song(path: str) -> dict:
     if tid == 0 or x.readers[tid - 1].base != "SongReader":
         raise xma_banks.AudioBuildError(f"{path}: not a Song")
     name = r.string()
-    duration = r.i32() if r.remaining() >= 4 else 0
+    # XNA 4.0 writes the duration with WriteObject<int>: a 7-bit type id (Int32Reader) first
+    duration = 0
+    if r.remaining() >= 5:
+        r.int7()
+        duration = r.i32()
+    elif r.remaining() >= 4:
+        duration = r.i32()
     return {"stream": name, "duration_ms": duration}
 
 

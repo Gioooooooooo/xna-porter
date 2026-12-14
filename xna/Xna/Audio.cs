@@ -48,6 +48,8 @@ namespace Microsoft.Xna.Framework.Audio
         [RuntimeImport("cmaudio_voice_state")] internal static extern int VoiceState(int id);
 
         static int initState;   // 0 not tried, 1 running, 2 off
+        internal static bool Running { get { return initState == 1; } }
+        internal static bool EngineUpdated;   // AudioEngine.Update ran since the last FrameworkDispatcher.Update
         internal static bool Available()
         {
             if (initState == 0) initState = Init() != 0 ? 1 : 2;
@@ -297,7 +299,7 @@ namespace Microsoft.Xna.Framework.Audio
                     if (c.Finished) playing.Remove(c);
                 }
             }
-            if (AudioNative.Available()) AudioNative.Update();
+            if (AudioNative.Available()) { AudioNative.Update(); AudioNative.EngineUpdated = true; }
         }
 
         internal void ComputeCategories()

@@ -381,7 +381,11 @@ namespace Microsoft.Xna.Framework
         {
             Microsoft.Xna.Framework.Audio.SoundEffect.Prune();
             Microsoft.Xna.Framework.Media.MediaPlayer.Tick();
-            if (Microsoft.Xna.Framework.Audio.AudioNative.Available()) Microsoft.Xna.Framework.Audio.AudioNative.Update();
+            // the mixer's per-frame update, unless an AudioEngine.Update already ran since the last call
+            // (XACT games call both); never starts the mixer for a game that plays nothing
+            if (Microsoft.Xna.Framework.Audio.AudioNative.Running && !Microsoft.Xna.Framework.Audio.AudioNative.EngineUpdated)
+                Microsoft.Xna.Framework.Audio.AudioNative.Update();
+            Microsoft.Xna.Framework.Audio.AudioNative.EngineUpdated = false;
         }
     }
 }

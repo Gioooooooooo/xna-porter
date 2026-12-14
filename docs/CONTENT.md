@@ -403,6 +403,9 @@ non-zero literal registers.
 
 ## 11. XACT audio
 
+This section is the parsing of the Xbox 360 XACT files. Decoding (XMA through FFmpeg), the
+runtime files and playback are in [AUDIO.md](AUDIO.md).
+
 `xact.py: read_wavebank, read_wavebank_header, read_soundbank, MiniWaveFormat, read_global_settings_header`
 
 Byte order from the signature: 360 banks read `DNBW` / `KBDS` / `FSGX` as bytes (big-endian),
@@ -448,8 +451,7 @@ and `u8 wave bank index`. Complex sounds (clips/events) and variation tables are
 Stored `nSamplesPerSec` values, reported as stored: track 44100 for all 18 entries; music
 44099-44100 (18 of 48 entries at 44099); fx 10931-47975 Hz (119 distinct values, 21 of 187
 entries exactly 44100); vox 43555-44402 Hz (167 distinct values, 97 of 402 exactly 44100).
-Many sit slightly off the standard rates; what that means for XMA playback is not verified
-(no XMA decoding yet). Every 360 cue name appears in the
+Many sit slightly off the standard rates; the mixer plays every wave at its stored rate. Every 360 cue name appears in the
 list of names scraped from the PC build's `.xsb` files (`reports/audio_cue_candidates.csv` of
 the private research folder).
 
@@ -500,7 +502,8 @@ Full run on the retail package (`--verify`, 10 jobs, 174 s):
   the RSX by `cgcomp`) and `tools/build_effects.py` derives the GLSL form for the PC
   ([BOOT.md](BOOT.md#effects)); effects with runtime loop counts, vertex shaders and
   multi-pass techniques are not translated yet.
-* XMA decoding (all 655 wave entries are XMA) is not implemented.
+* XMA is decoded at build time by FFmpeg, not by this converter: the audio build step, its
+  runtime files and the mixer are in [AUDIO.md](AUDIO.md).
 * Complex sounds, variation tables and `.xgs` categories/variables are not decoded.
 * RSX layout rules (swizzle order, shared pitch for linear mip chains, pitch alignment) follow
   RPCS3 and need a check on hardware.

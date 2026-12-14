@@ -372,6 +372,7 @@ namespace Microsoft.Xna.Framework
                     {
                         total = total + targetElapsedTime;
                         gameTime.Set(total, targetElapsedTime, slow);
+                        FrameworkDispatcher.Update();   // audio/media pump, as XNA's Game.Tick
                         Update(gameTime);
                         accumulated -= target;
                         updates++;
@@ -383,6 +384,7 @@ namespace Microsoft.Xna.Framework
                     TimeSpan el = new TimeSpan(delta);
                     total = total + el;
                     gameTime.Set(total, el, false);
+                    FrameworkDispatcher.Update();
                     Update(gameTime);
                 }
                 if (exitRequested) break;
