@@ -115,10 +115,17 @@ public sealed partial class Compiler
         if (Split) d.Append("/* ---- static fields ---- */\n");
         foreach (var name in staticOrder)
         {
+            if (threadStatics.Contains(name)) continue;
             string ct = CType(statics[name].Type);
             if (Split) { o.Append($"extern {ct} {name};\n"); d.Append($"{ct} {name};\n"); }
             else o.Append($"static {ct} {name};\n");
         }
+        // [ThreadStatic] fields: one struct per thread; the collector scans each thread's block
+        o.Append("typedef struct cil_tls_statics {\n    int32_t unused_;\n");
+        foreach (var name in staticOrder.Where(threadStatics.Contains)) o.Append($"    {CType(statics[name].Type)} {name};\n");
+        o.Append("} cil_tls_statics;\n");
+        if (Split) { o.Append("extern CIL_THREAD_LOCAL cil_tls_statics cil_tls;\n"); d.Append("CIL_THREAD_LOCAL cil_tls_statics cil_tls;\n"); }
+        else o.Append("static CIL_THREAD_LOCAL cil_tls_statics cil_tls;\n");
         foreach (var t in cctorOrder)
         {
             var mt = Mangle.Type(t);
@@ -212,10 +219,12 @@ public sealed partial class Compiler
             {
                 var mt = Mangle.Type(t);
                 var cc = TS.Method(t, t.Def.Methods.First(m => m.Name == ".cctor" && m.IsStatic), null);
-                // .NET wraps an exception escaping a type initializer in TypeInitializationException
-                d.Append($"{Linkage}void ccr_{mt}(void)\n{{\n    cil_exframe f;\n    cc_{mt} = 1;\n    cil_push_frame(&f);\n");
-                d.Append($"    if (setjmp(f.jb) == 0) {{ {MethodName(cc)}(); cil_pop_frame(&f); }}\n");
-                d.Append($"    else cil_throw(glue_type_init({CStr(ClrName(t))}, f.exc));\n}}\n");
+                // Runs once under the type's lock (other threads wait; recursion on the running
+                // thread sees the type as initialized). .NET wraps an exception escaping a type
+                // initializer in TypeInitializationException.
+                d.Append($"{Linkage}void ccr_{mt}(void)\n{{\n    cil_exframe f;\n    if (!cil_cctor_begin(&cc_{mt})) return;\n    cil_push_frame(&f);\n");
+                d.Append($"    if (setjmp(f.jb) == 0) {{ {MethodName(cc)}(); cil_pop_frame(&f); cil_cctor_end(&cc_{mt}); }}\n");
+                d.Append($"    else {{ cil_cctor_end(&cc_{mt}); cil_throw(glue_type_init({CStr(ClrName(t))}, f.exc)); }}\n}}\n");
             }
             d.Append('\n');
         }
@@ -368,8 +377,8 @@ public sealed partial class Compiler
     void EmitGlue(StringBuilder o)
     {
         o.Append("\n/* ---- GC roots: static fields ---- */\n");
-        var refRoots = staticOrder.Where(s => KindOf(statics[s].Type) == SK.O).ToList();
-        var vtRoots = staticOrder.Where(s => KindOf(statics[s].Type) == SK.VT && RefPaths((NamedType)statics[s].Type).Count > 0).ToList();
+        var refRoots = staticOrder.Where(s => !threadStatics.Contains(s) && KindOf(statics[s].Type) == SK.O).ToList();
+        var vtRoots = staticOrder.Where(s => !threadStatics.Contains(s) && KindOf(statics[s].Type) == SK.VT && RefPaths((NamedType)statics[s].Type).Count > 0).ToList();
         o.Append($"static void** const cil_ref_roots[] = {{ {string.Join("", refRoots.Select(s => $"(void**)&{s}, "))}NULL }};\n");
         o.Append($"static const cil_vtroot cil_vt_roots[] = {{ {string.Join("", vtRoots.Select(s => $"{{ (void*)&{s}, &td_{Mangle.Type(statics[s].Type)} }}, "))}{{ NULL, NULL }} }};\n");
 
@@ -387,9 +396,13 @@ public sealed partial class Compiler
         o.Append($"    default: o = cil_gc_alloc(&td_{Mangle.Type(fallback.type)}, sizeof({StructName(fallback.type)})); {MethodName(fallback.msgCtor)}(o, msg); return (cil_object*)o;\n");
         o.Append("    }\n}\n\n");
         o.Append($"cil_string* cil_glue_to_string(cil_object* o)\n{{\n    return ((cil_string* (*)(void*))CIL_VSLOT(o, {SlotOf(objectToString)}))(o);\n}}\n\n");
+        o.Append("void* cil_glue_tls_block(void) { return (void*)&cil_tls; }\n");
+        o.Append("size_t cil_glue_tls_size(void) { return sizeof(cil_tls); }\n\n");
 
         o.Append($"/* entry point: {MethodCompiler.Comment(Describe(Entry))} */\n");
-        o.Append("int main(int argc, char** argv)\n{\n");
+        // The program body runs through cil_platform_main, which on the PS3 moves it to a thread
+        // with a bigger stack than lv2 allows the primary thread (runtime/platform/cil_platform.h).
+        o.Append("static int cil_program_main(int argc, char** argv)\n{\n");
         o.Append("    void* stack_base = NULL;\n");
         o.Append("    cil_platform_set_args(argc, argv);\n");
         o.Append("    cil_rt_init((void*)&stack_base);\n");
@@ -418,5 +431,6 @@ public sealed partial class Compiler
         {
             o.Append($"    int32_t r = (int32_t){call};\n    cil_rt_shutdown();\n    cil_platform_exit((int)r);\n    return (int)r;\n}}\n");
         }
+        o.Append("int main(int argc, char** argv)\n{\n    return cil_platform_main(argc, argv, cil_program_main);\n}\n");
     }
 }

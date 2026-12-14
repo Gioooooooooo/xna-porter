@@ -1,7 +1,4 @@
 // Runtime services the game needs beyond the core types:
-//   * System.Threading.Thread: threads run to completion inside Start() on the caller's thread
-//     (the collector and the runtime are single-threaded; docs/BOOT.md explains why this is
-//     enough for the game's five worker threads: loading, saving and leaderboard writes).
 //   * Minimal reflection for the game's five reflection sites: typeof(T) (cil2c lowers
 //     `ldtoken <type>` to a RuntimeTypeHandle holding the type descriptor), Type.Assembly,
 //     Assembly.GetType(name), Type.GetMethod(name) and MethodBase.Invoke of static methods that a
@@ -45,21 +42,25 @@ namespace Cil2C.Runtime
     internal static class RTX
     {
         [RuntimeImport("cil_type_name_of")] internal static extern string TypeNameOf(IntPtr td);
+        [RuntimeImport("cil_object_type_handle")] internal static extern IntPtr TypeHandleOf(object o);
         [RuntimeImport("cil_platform_sleep_ms")] internal static extern void SleepMs(int ms);
     }
 }
 
 namespace System
 {
-    public abstract class Type
+    public abstract class Type : System.Reflection.MemberInfo
     {
         public abstract string FullName { get; }
-        public virtual string Name
+        public override Type DeclaringType { get { return null; } }
+        public override string Name
         {
             get
             {
                 string f = FullName;
-                int i = f.LastIndexOf('.');
+                int g = f.IndexOf('[');                  // generic arguments: Foo`1[System.Int32]
+                if (g >= 0) f = f.Substring(0, g);
+                int i = Math.Max(f.LastIndexOf('.'), f.LastIndexOf('+'));
                 return i < 0 ? f : f.Substring(i + 1);
             }
         }
@@ -79,6 +80,16 @@ namespace System
             if (handle.value == IntPtr.Zero) return null;
             return new RuntimeType(RTX.TypeNameOf(handle.value));
         }
+
+        internal static Type OfObject(object o) { return new RuntimeType(RTX.TypeNameOf(RTX.TypeHandleOf(o))); }
+
+        public static bool operator ==(Type a, Type b)
+        {
+            if ((object)a == (object)b) return true;
+            if ((object)a == null || (object)b == null) return false;
+            return a.Equals(b);
+        }
+        public static bool operator !=(Type a, Type b) { return !(a == b); }
 
         public System.Reflection.MethodInfo GetMethod(string name)
         {
@@ -143,64 +154,6 @@ namespace System.Reflection
         public override string Name { get { return name; } }
         public override Type DeclaringType { get { return type; } }
         public override object Invoke(object obj, object[] parameters) { return ReflectionTable.Invoke(type.FullName, name, obj, parameters); }
-    }
-}
-
-namespace System.Threading
-{
-    public sealed class Thread
-    {
-        private static Thread current;
-        private readonly ThreadStart start;
-        private bool started;
-
-        public Thread(ThreadStart start)
-        {
-            if (start == null) throw new ArgumentNullException("start");
-            this.start = start;
-        }
-        private Thread() { }
-
-        public static Thread CurrentThread
-        {
-            get
-            {
-                if (current == null) current = new Thread();
-                return current;
-            }
-        }
-
-        public string Name { get; set; }
-        public bool IsBackground { get; set; }
-        public bool IsAlive { get { return false; } }
-        public int ManagedThreadId { get { return 1; } }
-
-        /// <summary>Runs the thread body to completion on the calling thread.</summary>
-        public void Start()
-        {
-            if (started) throw new ThreadStateException("Thread is running or terminated; it cannot restart.");
-            started = true;
-            Thread prev = CurrentThread;
-            current = this;
-            try { start(); }
-            finally { current = prev; }
-        }
-
-        public void Join() { }
-        public bool Join(int millisecondsTimeout) { return true; }
-        public void SetProcessorAffinity(int[] processorNumbers) { }
-        public static void Sleep(int millisecondsTimeout)
-        {
-            if (millisecondsTimeout < -1) throw new ArgumentOutOfRangeException("millisecondsTimeout");
-            if (millisecondsTimeout > 0) RTX.SleepMs(millisecondsTimeout);
-        }
-        public static void Sleep(TimeSpan timeout) { Sleep((int)timeout.TotalMilliseconds); }
-    }
-
-    public class ThreadStateException : SystemException
-    {
-        public ThreadStateException() : base("Thread was in an invalid state for the operation being executed.") { }
-        public ThreadStateException(string message) : base(message) { }
     }
 }
 

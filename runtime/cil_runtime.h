@@ -106,6 +106,9 @@ extern const cil_type* const cil_td_string;
 cil_object* cil_glue_new_exception(int kind);
 cil_object* cil_glue_new_exception_msg(int kind, struct cil_string* msg);
 cil_string* cil_glue_to_string(cil_object* o);
+/* this thread's block of [ThreadStatic] fields (scanned conservatively by the collector) */
+void* cil_glue_tls_block(void);
+size_t cil_glue_tls_size(void);
 
 /* A non-null address that is not an object: what `box T; brtrue` leaves on the stack when
    cil2c elides the allocation (C# `x != null` on a value-type T). */
@@ -130,15 +133,74 @@ void cil_abstract_method(void);
 CIL_INLINE void cil_push_frame(cil_exframe* f) { f->prev = cil_cur_frame; f->exc = NULL; cil_cur_frame = f; }
 CIL_INLINE void cil_pop_frame(cil_exframe* f) { cil_cur_frame = f->prev; }
 
-/* ---- GC ---- */
+/* ---- GC (runtime/cil_gc.c) ---- */
 typedef struct cil_vtroot { void* addr; const cil_type* type; } cil_vtroot;
 void* cil_gc_alloc(const cil_type* t, size_t size);
 void cil_gc_collect(void);
 int64_t cil_gc_total_memory(void);
 void cil_gc_set_roots(void** const* refs, size_t nrefs, const cil_vtroot* vts, size_t nvts);
 void cil_gc_add_root(void** slot);
+/* Registers the calling (main) thread with the collector; base = its stack's upper end. */
 void cil_gc_set_stack_base(void* base);
 void cil_gc_print_stats(void);
+void cil_gc_get_stats(int64_t* collections, int64_t* pause_ticks, int64_t* pause_max_ticks);
+/* Bytes of the calling thread's stack in use (its stack base minus the caller's frame), 0 if
+   the thread is not registered. A diagnostic for stack depth. */
+size_t cil_gc_stack_depth(void);
+
+/* Safepoints. A thread that wants to collect sets cil_gc_pending and waits until every other
+   thread is parked in cil_gc_poll_slow or inside a safe region. cil2c emits CIL_GC_POLL() on
+   loop back-edges and at the entry of methods that call other methods; allocation polls too. */
+extern volatile int32_t cil_gc_pending;
+void cil_gc_poll_slow(void);
+#define CIL_GC_POLL() do { if (CIL_UNLIKELY(cil_gc_pending)) cil_gc_poll_slow(); } while (0)
+/* Safe region around a blocking native call that does not touch managed objects (sleep, lock
+   wait, I/O wait): collections may run meanwhile. Do not allocate or throw inside; do not hold
+   a lock that the collector or a parked thread needs when calling cil_gc_leave_safe. */
+void cil_gc_enter_safe(void);
+void cil_gc_leave_safe(void);
+
+/* ---- threads (runtime/cil_gc.c, runtime/cil_threads.c) ---- */
+typedef struct cil_thread cil_thread;
+void cil_threads_init(void);
+cil_thread* cil_thread_self(void);
+/* Starts a managed thread: entry(thread_object) runs on a new OS thread (stack_size <= 0: the
+   default). Returns 0 on success. A foreground thread keeps the process alive at exit. */
+int32_t cil_thread_create(void* thread_object, intptr_t entry, int32_t stack_size, uint8_t background);
+void cil_thread_exit_current(void);
+void cil_thread_set_background(uint8_t background);
+void* cil_thread_managed(void);
+void cil_thread_set_managed(void* thread_object);
+/* Waits until every foreground thread other than the caller has finished (process exit). */
+void cil_thread_wait_foreground(void);
+void cil_thread_sleep(int32_t ms);
+void cil_thread_spin(int32_t iterations);
+void cil_memory_barrier(void);
+/* System.Threading.Monitor; the object must not be null (the corlib checks) */
+void cil_monitor_enter(cil_object* o);
+uint8_t cil_monitor_try_enter(cil_object* o, int32_t ms);
+uint8_t cil_monitor_exit(cil_object* o);
+uint8_t cil_monitor_is_entered(cil_object* o);
+int32_t cil_monitor_wait(cil_object* o, int32_t ms);
+uint8_t cil_monitor_pulse(cil_object* o, uint8_t all);
+void cil_monitor_prune(void);
+/* type initializer lock (generated ccr_T functions; flag: 0 not run, 2 running, 1 done) */
+int cil_cctor_begin(volatile uint8_t* flag);
+void cil_cctor_end(volatile uint8_t* flag);
+/* System.Threading.Interlocked */
+int32_t cil_interlocked_add32(int32_t* p, int32_t v);
+int64_t cil_interlocked_add64(int64_t* p, int64_t v);
+int32_t cil_interlocked_xchg32(int32_t* p, int32_t v);
+int64_t cil_interlocked_xchg64(int64_t* p, int64_t v);
+int32_t cil_interlocked_cas32(int32_t* p, int32_t v, int32_t cmp);
+int64_t cil_interlocked_cas64(int64_t* p, int64_t v, int64_t cmp);
+void* cil_interlocked_xchgptr(void* p, void* v);
+void* cil_interlocked_casptr(void* p, void* v, void* cmp);
+int64_t cil_interlocked_read64(int64_t* p);
+float cil_interlocked_xchg_r4(float* p, float v);
+float cil_interlocked_cas_r4(float* p, float v, float cmp);
+double cil_interlocked_xchg_r8(double* p, double v);
+double cil_interlocked_cas_r8(double* p, double v, double cmp);
 
 /* ---- type checks, arrays ---- */
 int cil_is_assignable(const cil_type* from, const cil_type* to);
@@ -339,6 +401,8 @@ char* cil_io_resolve(cil_string* path);
 
 /* ---- reflection support: name of a type descriptor (System.Type.GetTypeFromHandle) ---- */
 cil_string* cil_type_name_of(intptr_t td);
+/* the type descriptor of an object (System.Object.GetType) */
+intptr_t cil_object_type_handle(cil_object* o);
 
 /* ---- strings & formatting (targets of [RuntimeImport] in the corlib) ---- */
 cil_string* cil_new_string(int32_t len);

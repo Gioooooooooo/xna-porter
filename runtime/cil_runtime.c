@@ -13,12 +13,15 @@ CIL_THREAD_LOCAL cil_exframe* cil_cur_frame;
 void cil_rt_init(void* stack_base)
 {
     cil_platform_init();
+    cil_threads_init();
     cil_gc_set_stack_base(stack_base);
 }
 
 void cil_rt_shutdown(void)
 {
-    const char* s = cil_platform_getenv("CIL2C_GC_STATS");
+    const char* s;
+    cil_thread_wait_foreground();   /* like .NET: the process ends when the last foreground thread does */
+    s = cil_platform_getenv("CIL2C_GC_STATS");
     if (s && *s && *s != '0') cil_gc_print_stats();
     cil_platform_flush();
 }
@@ -420,6 +423,11 @@ cil_string* cil_fmt_r4(float v) { return fmt_float((double)v, 1); }
 cil_string* cil_type_name_of(intptr_t td)
 {
     return cil_string_from_utf8(((const cil_type*)cil_nullchk((void*)td))->name);
+}
+
+intptr_t cil_object_type_handle(cil_object* o)
+{
+    return (intptr_t)((cil_object*)cil_nullchk(o))->type;
 }
 
 cil_string* cil_object_typename(cil_object* o)

@@ -241,8 +241,12 @@ public sealed partial class Compiler
         RequireMethod(TS.Method(t, cc, null));
         if (cctorTypes.Add(t)) { CheckNotEmitting(t.Key); cctorOrder.Add(t); }
         var mt = Mangle.Type(t);
-        return $"if (!cc_{mt}) ccr_{mt}();";
+        // cc_T: 0 = not run, 2 = running (on the thread that holds the type's lock), 1 = done
+        return $"if (cc_{mt} != 1) ccr_{mt}();";
     }
+
+    /// <summary>[ThreadStatic] fields live in one per-thread struct (cil_tls), see EmitFiles.</summary>
+    readonly HashSet<string> threadStatics = new();
 
     public string StaticField(FieldRef f)
     {
@@ -253,10 +257,11 @@ public sealed partial class Compiler
             if (f.Def.HasRva) throw new CompileError($"static field with RVA data {f.Def} is only supported through RuntimeHelpers.InitializeArray");
             statics[name] = f;
             staticOrder.Add(name);
+            if (TS.HasAttribute(f.Def, "System.ThreadStaticAttribute")) threadStatics.Add(name);
             CType(f.Type);
             if (KindOf(f.Type) == SK.VT && RefPaths((NamedType)f.Type).Count > 0) RequireTD(f.Type);
         }
-        return name;
+        return threadStatics.Contains(name) ? "cil_tls." + name : name;
     }
 
     public int StrLit(string s)

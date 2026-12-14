@@ -65,6 +65,7 @@ namespace System
         public virtual bool Equals(object obj) { return (object)this == obj; }
         public virtual int GetHashCode() { return RT.ObjectHash(this); }
         protected object MemberwiseClone() { return RT.Clone(this); }
+        public Type GetType() { return Type.OfObject(this); }
         public static bool Equals(object objA, object objB)
         {
             if (objA == objB) return true;
@@ -252,10 +253,10 @@ namespace System
 
     public static class Environment
     {
-        public static int CurrentManagedThreadId { get { return 1; } }
+        public static int CurrentManagedThreadId { get { return System.Threading.Thread.CurrentThread.ManagedThreadId; } }
         public static string NewLine { get { return "\n"; } }
         public static int TickCount { get { return (int)(RT.Ticks() / 10000); } }
-        public static int ProcessorCount { get { return 1; } }
+        public static int ProcessorCount { get { return System.Threading.ThreadNative.ProcessorCount(); } }
     }
 
     public static class Math
@@ -467,40 +468,6 @@ namespace System
         public static void WriteLine(string format, object arg0, object arg1) { WriteLine(string.Format(format, arg0, arg1)); }
         public static void WriteLine(string format, object arg0, object arg1, object arg2) { WriteLine(string.Format(format, arg0, arg1, arg2)); }
         public static void WriteLine(string format, params object[] arg) { WriteLine(string.Format(format, arg)); }
-    }
-}
-
-namespace System.Threading
-{
-    // Single-threaded runtime: these are correct as plain code today. When the runtime gets
-    // threads they become [RuntimeImport]s of lwarx/stwcx. (PPU) and Interlocked* (Win32).
-    public static class Interlocked
-    {
-        public static int Increment(ref int location) { return ++location; }
-        public static int Decrement(ref int location) { return --location; }
-        public static long Increment(ref long location) { return ++location; }
-        public static int Add(ref int location, int value) { location += value; return location; }
-        public static int Exchange(ref int location, int value) { int o = location; location = value; return o; }
-        public static T Exchange<T>(ref T location, T value) where T : class { T o = location; location = value; return o; }
-        public static int CompareExchange(ref int location, int value, int comparand)
-        {
-            int o = location;
-            if (o == comparand) location = value;
-            return o;
-        }
-        public static T CompareExchange<T>(ref T location, T value, T comparand) where T : class
-        {
-            T o = location;
-            if ((object)o == (object)comparand) location = value;
-            return o;
-        }
-    }
-
-    public static class Monitor
-    {
-        public static void Enter(object obj) { if (obj == null) throw new ArgumentNullException("obj"); }
-        public static void Enter(object obj, ref bool lockTaken) { Enter(obj); lockTaken = true; }
-        public static void Exit(object obj) { if (obj == null) throw new ArgumentNullException("obj"); }
     }
 }
 

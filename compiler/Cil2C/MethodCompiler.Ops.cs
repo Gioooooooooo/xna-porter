@@ -15,8 +15,9 @@ public sealed partial class MethodCompiler
     {
         switch (ins.Op)
         {
-            case ILOpCode.Nop: case ILOpCode.Break: case ILOpCode.Volatile: case ILOpCode.Unaligned: case ILOpCode.Tail: case ILOpCode.Readonly:
+            case ILOpCode.Nop: case ILOpCode.Break: case ILOpCode.Unaligned: case ILOpCode.Tail: case ILOpCode.Readonly:
                 return;
+            case ILOpCode.Volatile: volPrefix = true; return;
             case ILOpCode.Constrained: constrained = TypeTok(ins); return;
 
             case ILOpCode.Ldarg_0: LdArg(0); return;
@@ -76,9 +77,9 @@ public sealed partial class MethodCompiler
 
             case ILOpCode.Br: case ILOpCode.Br_s: Goto(ins.Target); reachable = false; return;
             case ILOpCode.Brfalse: case ILOpCode.Brfalse_s:
-                { var v = Pop(); Record(ins.Target); E($"if (!({Truth(v)})) goto {LabelFor(ins.Target, cur)};"); return; }
+                { var v = Pop(); Record(ins.Target); BackPoll(ins.Target); E($"if (!({Truth(v)})) goto {LabelFor(ins.Target, cur)};"); return; }
             case ILOpCode.Brtrue: case ILOpCode.Brtrue_s:
-                { var v = Pop(); Record(ins.Target); E($"if ({Truth(v)}) goto {LabelFor(ins.Target, cur)};"); return; }
+                { var v = Pop(); Record(ins.Target); BackPoll(ins.Target); E($"if ({Truth(v)}) goto {LabelFor(ins.Target, cur)};"); return; }
             case ILOpCode.Beq: case ILOpCode.Beq_s: CmpBr("==", false, ins); return;
             case ILOpCode.Bne_un: case ILOpCode.Bne_un_s: CmpBr("!=", true, ins); return;
             case ILOpCode.Bge: case ILOpCode.Bge_s: CmpBr(">=", false, ins); return;
@@ -92,6 +93,7 @@ public sealed partial class MethodCompiler
             case ILOpCode.Switch:
                 {
                     var v = Pop();
+                    if (ins.Targets.Any(t => t <= cur)) E("CIL_GC_POLL();");
                     var w = new StringBuilder($"switch ({v.N}) {{");
                     for (int i = 0; i < ins.Targets.Length; i++) { Record(ins.Targets[i]); w.Append($" case {i}: goto {LabelFor(ins.Targets[i], cur)};"); }
                     w.Append(" default: break; }");
@@ -125,7 +127,7 @@ public sealed partial class MethodCompiler
             case ILOpCode.Ldind_i: LdInd("intptr_t", C.TIntPtr); return;
             case ILOpCode.Ldind_r4: LdInd("float", C.TSingle); return;
             case ILOpCode.Ldind_r8: LdInd("double", C.TDouble); return;
-            case ILOpCode.Ldind_ref: { var p = Pop(); var et = p.T is ByRefType br ? br.Elem : C.TObject; PushE(SK.O, et, $"*(void**){p.N}"); return; }
+            case ILOpCode.Ldind_ref: { var p = Pop(); var et = p.T is ByRefType br ? br.Elem : C.TObject; PushE(SK.O, et, $"*({Vq}void**){p.N}"); AcquireIfVolatile(); return; }
             case ILOpCode.Stind_i1: StInd("int8_t"); return;
             case ILOpCode.Stind_i2: StInd("int16_t"); return;
             case ILOpCode.Stind_i4: StInd("int32_t"); return;
@@ -200,7 +202,8 @@ public sealed partial class MethodCompiler
                     var f = TS.ResolveField(Mod, Tok(ins), ctx);
                     var o = Pop();
                     if (f.Def.IsStatic) { LdSFld(f); return; }
-                    PushE(C.KindOf(f.Type), f.Type, LoadExpr(FieldLval(o, f), f.Type));
+                    PushE(C.KindOf(f.Type), f.Type, LoadExpr(VolLval(FieldLval(o, f), f.Type), f.Type));
+                    AcquireIfVolatile();
                     return;
                 }
             case ILOpCode.Ldflda:
@@ -215,16 +218,17 @@ public sealed partial class MethodCompiler
                 {
                     var f = TS.ResolveField(Mod, Tok(ins), ctx);
                     var v = Pop(); var o = Pop();
-                    if (f.Def.IsStatic) { E($"{StaticLval(f)} = {StoreExpr(v, f.Type)};"); return; }
-                    E($"{FieldLval(o, f)} = {StoreExpr(v, f.Type)};");
+                    ReleaseIfVolatile();
+                    if (f.Def.IsStatic) { E($"{VolLval(StaticLval(f), f.Type)} = {StoreExpr(v, f.Type)};"); return; }
+                    E($"{VolLval(FieldLval(o, f), f.Type)} = {StoreExpr(v, f.Type)};");
                     return;
                 }
             case ILOpCode.Ldsfld: LdSFld(TS.ResolveField(Mod, Tok(ins), ctx)); return;
             case ILOpCode.Ldsflda: { var f = TS.ResolveField(Mod, Tok(ins), ctx); PushE(SK.Ref, TS.ByRef(f.Type), $"(void*)&{StaticLval(f)}"); return; }
-            case ILOpCode.Stsfld: { var f = TS.ResolveField(Mod, Tok(ins), ctx); var v = Pop(); E($"{StaticLval(f)} = {StoreExpr(v, f.Type)};"); return; }
+            case ILOpCode.Stsfld: { var f = TS.ResolveField(Mod, Tok(ins), ctx); var v = Pop(); ReleaseIfVolatile(); E($"{VolLval(StaticLval(f), f.Type)} = {StoreExpr(v, f.Type)};"); return; }
 
-            case ILOpCode.Ldobj: { var t = TypeTok(ins); var p = Pop(); PushE(C.KindOf(t), t, LoadExpr($"*({C.CType(t)}*){p.N}", t)); return; }
-            case ILOpCode.Stobj: { var t = TypeTok(ins); var v = Pop(); var p = Pop(); E($"*({C.CType(t)}*){p.N} = {StoreExpr(v, t)};"); return; }
+            case ILOpCode.Ldobj: { var t = TypeTok(ins); var p = Pop(); PushE(C.KindOf(t), t, LoadExpr($"*({(C.KindOf(t) == SK.VT ? "" : Vq)}{C.CType(t)}*){p.N}", t)); AcquireIfVolatile(); return; }
+            case ILOpCode.Stobj: { var t = TypeTok(ins); var v = Pop(); var p = Pop(); ReleaseIfVolatile(); E($"*({(C.KindOf(t) == SK.VT ? "" : Vq)}{C.CType(t)}*){p.N} = {StoreExpr(v, t)};"); return; }
             case ILOpCode.Cpobj: { var t = TypeTok(ins); var s = Pop(); var d = Pop(); string ct = C.CType(t); E($"*({ct}*){d.N} = *({ct}*){s.N};"); return; }
             case ILOpCode.Initobj:
                 {

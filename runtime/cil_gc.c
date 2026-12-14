@@ -1,31 +1,70 @@
 /*
- * cil_gc.c - non-moving mark & sweep collector.
+ * cil_gc.c - non-moving mark & sweep collector for several mutator threads.
  *
- *  - Every object is a separate malloc block: [cil_gchdr][object]. All blocks are on
- *    one singly linked list (g_objects); cil_gchdr.info holds size << 2 | mark bits.
- *  - Roots: static fields (tables emitted by cil2c), extra registered slots, and the
- *    C stack of the (single) mutator thread, scanned conservatively: every aligned
- *    word between the current stack pointer and the stack base recorded at startup
- *    is tested against the heap. Interior pointers count (byrefs into arrays/fields).
+ *  - Every object is a separate malloc block: [cil_gchdr][object]. Each thread links the
+ *    objects it allocates into its own list (its allocation context, no lock); a collection
+ *    merges every list into the global one. cil_gchdr.info holds size << 2 | mark bits.
+ *  - Stop the world at safepoints: the collecting thread sets cil_gc_pending and waits until
+ *    every other thread is parked (at a poll that cil2c emits on loop back-edges and at the
+ *    entry of methods that call, or in an allocation) or in a safe region (a blocking call:
+ *    Thread.Sleep, Monitor waits, Join). lv2 has no signals, so stopping is cooperative.
+ *  - Roots: static fields (tables emitted by cil2c), extra registered slots, every thread's
+ *    managed Thread object and [ThreadStatic] block, and every thread's C stack, scanned
+ *    conservatively from the address recorded when it stopped to its base, plus the callee-
+ *    saved registers it spilled (setjmp) when it stopped. Interior pointers count.
  *  - Heap objects are traced precisely using the reference offsets in cil_type.
- *  - Sweep frees unmarked blocks. Collection happens when the bytes allocated since
- *    the last collection exceed a threshold (max(4 MB, live bytes)).
- *
- * Not thread-safe yet: the PS3 port needs safepoints for multiple PPU threads.
+ *  - Sweep frees unmarked blocks. Collection happens when the bytes allocated since the last
+ *    collection exceed a threshold (max(4 MB, live bytes)).
  */
 #include "cil_runtime.h"
 #include <stdio.h>
 #include <stdlib.h>
 
+#ifdef _MSC_VER
+#pragma warning(disable: 4324)   /* cil_thread is padded for jmp_buf's 16-byte alignment: intended */
+#endif
+
 #define GC_SIZE(h) ((size_t)((h)->info >> 2))
 
-static cil_gchdr* g_objects;
+/* thread states */
+enum { TS_STARTING = 0, TS_RUNNING = 1, TS_SAFE = 2, TS_PARKED = 3, TS_COLLECTING = 4 };
+
+/* allocation bytes a thread accumulates before it reports them to the global counter */
+#define GC_REPORT_CHUNK ((size_t)32 << 10)
+
+struct cil_thread {
+    struct cil_thread* next;
+    char* stack_base;              /* highest address of the stack that holds managed frames */
+    char* stack_lo;                /* when stopped: the lowest address in use */
+    jmp_buf regs;                  /* when in a safe region: callee-saved registers */
+    volatile int32_t state;
+    int32_t foreground;            /* counts toward the foreground threads the process waits for */
+    cil_gchdr* objects;            /* allocation context: objects allocated since the last collection */
+    size_t count, bytes;
+    size_t unreported;             /* bytes not yet added to g_since */
+    void* managed;                 /* System.Threading.Thread object (root) */
+    char* tls;                     /* [ThreadStatic] block of this thread, scanned conservatively */
+    size_t tls_size;
+    cil_fnptr entry;               /* managed entry point, called with `managed` */
+};
+
+static CIL_THREAD_LOCAL cil_thread* t_self;
+volatile int32_t cil_gc_pending;
+
+static cil_mutex g_lock;           /* thread list, thread states, collections */
+static cil_cond g_stopped;         /* a thread stopped (parked or entered a safe region) */
+static cil_cond g_resume;          /* a collection finished */
+static cil_cond g_exited;          /* a foreground thread exited */
+static cil_thread* g_threads;
+static int g_initialized;
+static int32_t g_foreground;       /* running foreground threads other than the main thread */
+
+static cil_gchdr* g_objects;       /* all objects as of the last collection, plus those of exited threads */
 static size_t g_count;
-static size_t g_live_bytes;            /* after the last collection + allocated since */
-static size_t g_since;                 /* bytes allocated since the last collection */
+static size_t g_live_bytes;        /* after the last collection (+ exited threads' allocations) */
+static volatile int64_t g_since;   /* bytes allocated since the last collection (reported in chunks) */
 static size_t g_threshold = (size_t)4 << 20;
 static size_t g_min_threshold = (size_t)4 << 20;
-static char* g_stack_base;
 
 static void** const* g_ref_roots;
 static size_t g_n_ref_roots;
@@ -37,21 +76,195 @@ static size_t g_n_extra;
 static void** g_mark_stack;
 static size_t g_mark_top, g_mark_cap;
 
-static cil_gchdr** g_sorted;           /* objects sorted by address, rebuilt per collection */
+static cil_gchdr** g_sorted;       /* objects sorted by address, rebuilt per collection */
 static uintptr_t g_heap_lo, g_heap_hi;
 
 static size_t g_collections, g_freed_objects, g_freed_bytes;
+static int64_t g_pause_ticks, g_pause_max;
+
+/* ---------------------------------------------------------------- threads */
+
+static void gc_init_locks(void)
+{
+    if (g_initialized) return;
+    cil_mutex_init(&g_lock);
+    cil_cond_init(&g_stopped, &g_lock);
+    cil_cond_init(&g_resume, &g_lock);
+    cil_cond_init(&g_exited, &g_lock);
+    g_initialized = 1;
+}
+
+static void attach_current(cil_thread* th, void* stack_base)
+{
+    th->stack_base = (char*)stack_base;
+    th->tls = (char*)cil_glue_tls_block();
+    th->tls_size = cil_glue_tls_size();
+    t_self = th;
+    cil_mutex_lock(&g_lock);
+    while (cil_gc_pending) cil_cond_wait(&g_resume, &g_lock);   /* never join during a collection */
+    th->state = TS_RUNNING;
+    cil_mutex_unlock(&g_lock);
+}
 
 void cil_gc_set_stack_base(void* base)
 {
     const char* s;
-    g_stack_base = (char*)base;
+    cil_thread* th;
+    gc_init_locks();
     s = cil_platform_getenv("CIL2C_GC_THRESHOLD");
     if (s && *s) {
         long v = atol(s);
         if (v > 0) g_min_threshold = g_threshold = (size_t)v;
     }
+    /* the main thread */
+    th = (cil_thread*)calloc(1, sizeof(cil_thread));
+    if (!th) { fputs("cil gc: out of memory (thread)\n", stderr); abort(); }
+    th->state = TS_STARTING;
+    cil_mutex_lock(&g_lock);
+    th->next = g_threads;
+    g_threads = th;
+    cil_mutex_unlock(&g_lock);
+    attach_current(th, base);
 }
+
+cil_thread* cil_thread_self(void) { return t_self; }
+
+void* cil_thread_managed(void) { return t_self ? t_self->managed : NULL; }
+void cil_thread_set_managed(void* thread_object) { if (t_self) t_self->managed = thread_object; }
+
+static void thread_trampoline(void* p)
+{
+    cil_thread* th = (cil_thread*)p;
+    void* stack_base = NULL;
+    attach_current(th, (void*)&stack_base);
+    ((void (*)(void*))th->entry)(th->managed);
+    cil_thread_exit_current();
+}
+
+int32_t cil_thread_create(void* thread_object, intptr_t entry, int32_t stack_size, uint8_t background)
+{
+    cil_thread* th = (cil_thread*)calloc(1, sizeof(cil_thread));
+    if (!th) return -1;
+    th->state = TS_STARTING;          /* not scanned until it runs; its Thread object is a root */
+    th->managed = thread_object;
+    th->entry = (cil_fnptr)entry;
+    th->foreground = background ? 0 : 1;
+    cil_mutex_lock(&g_lock);
+    th->next = g_threads;
+    g_threads = th;
+    if (th->foreground) g_foreground++;
+    cil_mutex_unlock(&g_lock);
+    if (cil_thread_start(thread_trampoline, th, stack_size > 0 ? (size_t)stack_size : 0) != 0) {
+        cil_thread** link;
+        cil_mutex_lock(&g_lock);
+        for (link = &g_threads; *link; link = &(*link)->next)
+            if (*link == th) { *link = th->next; break; }
+        if (th->foreground) g_foreground--;
+        cil_mutex_unlock(&g_lock);
+        free(th);
+        return -1;
+    }
+    return 0;
+}
+
+/* Thread.IsBackground set by a running thread on itself (before Start it is passed to
+   cil_thread_create). The main thread never counts as a foreground thread here. */
+void cil_thread_set_background(uint8_t background)
+{
+    cil_thread* th = t_self;
+    if (!th) return;
+    cil_mutex_lock(&g_lock);
+    if (th->foreground && background) { th->foreground = 0; g_foreground--; cil_cond_broadcast(&g_exited); }
+    cil_mutex_unlock(&g_lock);
+}
+
+/* The calling thread's body returned: its objects go to the global list, it leaves the list. */
+void cil_thread_exit_current(void)
+{
+    cil_thread* th = t_self;
+    cil_thread** link;
+    if (!th) return;
+    cil_gc_enter_safe();               /* a collection may run while we wait for the lock */
+    cil_mutex_lock(&g_lock);
+    for (link = &g_threads; *link; link = &(*link)->next)
+        if (*link == th) { *link = th->next; break; }
+    if (th->objects) {
+        cil_gchdr* h = th->objects;
+        while (h->next) h = h->next;
+        h->next = g_objects;
+        g_objects = th->objects;
+        g_count += th->count;
+        g_live_bytes += th->bytes;
+    }
+    if (th->foreground) { g_foreground--; cil_cond_broadcast(&g_exited); }
+    cil_cond_broadcast(&g_stopped);    /* a collector may be waiting for this thread */
+    cil_mutex_unlock(&g_lock);
+    t_self = NULL;
+    free(th);
+}
+
+void cil_thread_wait_foreground(void)
+{
+    if (!g_initialized) return;
+    cil_gc_enter_safe();
+    cil_mutex_lock(&g_lock);
+    while (g_foreground > 0) cil_cond_wait(&g_exited, &g_lock);
+    cil_mutex_unlock(&g_lock);
+    cil_gc_leave_safe();
+}
+
+/* Safe regions: the thread runs native code that does not touch the managed heap (a blocking
+   call); collections may proceed meanwhile. Its registers and stack top are recorded here. */
+CIL_NOINLINE void cil_gc_enter_safe(void)
+{
+    cil_thread* th = t_self;
+    char here = 0;
+    if (!th) return;
+    CIL_SPILL_REGISTERS();
+    setjmp(th->regs);
+    th->stack_lo = &here;
+    cil_mutex_lock(&g_lock);
+    th->state = TS_SAFE;
+    cil_cond_broadcast(&g_stopped);
+    cil_mutex_unlock(&g_lock);
+}
+
+void cil_gc_leave_safe(void)
+{
+    cil_thread* th = t_self;
+    if (!th) return;
+    cil_mutex_lock(&g_lock);
+    while (cil_gc_pending) cil_cond_wait(&g_resume, &g_lock);
+    th->state = TS_RUNNING;
+    cil_mutex_unlock(&g_lock);
+}
+
+/* Park at a safepoint until the collection in progress is done. The caller's frame holds the
+   spilled registers (jmp_buf), so the stack range from here up covers them. */
+static CIL_NOINLINE void park_inner(void* regs)
+{
+    cil_thread* th = t_self;
+    char here = 0;
+    th->stack_lo = (char*)regs < &here ? (char*)regs : &here;
+    cil_mutex_lock(&g_lock);
+    while (cil_gc_pending) {
+        th->state = TS_PARKED;
+        cil_cond_broadcast(&g_stopped);
+        cil_cond_wait(&g_resume, &g_lock);
+    }
+    th->state = TS_RUNNING;
+    cil_mutex_unlock(&g_lock);
+}
+
+void cil_gc_poll_slow(void)
+{
+    jmp_buf regs;
+    if (!t_self) return;
+    CIL_SPILL_REGISTERS();
+    if (setjmp(regs) == 0) park_inner(&regs);
+}
+
+/* ---------------------------------------------------------------- roots and allocation */
 
 void cil_gc_set_roots(void** const* refs, size_t nrefs, const cil_vtroot* vts, size_t nvts)
 {
@@ -61,17 +274,35 @@ void cil_gc_set_roots(void** const* refs, size_t nrefs, const cil_vtroot* vts, s
 
 void cil_gc_add_root(void** slot)
 {
+    cil_mutex_lock(&g_lock);
     if (g_n_extra == sizeof(g_extra_roots) / sizeof(g_extra_roots[0])) {
         fputs("cil gc: too many extra roots\n", stderr);
         abort();
     }
     g_extra_roots[g_n_extra++] = slot;
+    cil_mutex_unlock(&g_lock);
+}
+
+static CIL_NORETURN void no_thread(void)
+{
+    fputs("cil gc: allocation from a thread the runtime does not know\n", stderr);
+    abort();
 }
 
 void* cil_gc_alloc(const cil_type* t, size_t size)
 {
+    cil_thread* th = t_self;
     cil_gchdr* h;
-    if (g_since + size > g_threshold) cil_gc_collect();
+    if (!th) no_thread();
+    if (th->unreported + size >= GC_REPORT_CHUNK) {
+        int64_t since = cil_atomic_add64(&g_since, (int64_t)(th->unreported + size));
+        th->unreported = 0;
+        if ((size_t)since > g_threshold) cil_gc_collect();
+        else if (cil_gc_pending) cil_gc_poll_slow();
+    } else {
+        th->unreported += size;
+        if (CIL_UNLIKELY(cil_gc_pending)) cil_gc_poll_slow();
+    }
     h = (cil_gchdr*)calloc(1, sizeof(cil_gchdr) + size);
     if (!h) {
         cil_gc_collect();
@@ -79,18 +310,31 @@ void* cil_gc_alloc(const cil_type* t, size_t size)
         if (!h) { fputs("cil gc: out of memory\n", stderr); abort(); }
     }
     h->info = (uintptr_t)size << 2;
-    h->next = g_objects;
-    g_objects = h;
-    g_count++;
-    g_since += size;
-    g_live_bytes += size;
     ((cil_object*)(h + 1))->type = t;
+    h->next = th->objects;
+    th->objects = h;
+    th->count++;
+    th->bytes += size;
     return h + 1;
 }
 
 int64_t cil_gc_total_memory(void)
 {
-    return (int64_t)g_live_bytes;
+    int64_t n = (int64_t)g_live_bytes;
+    cil_thread* th;
+    cil_mutex_lock(&g_lock);
+    for (th = g_threads; th; th = th->next) n += (int64_t)th->bytes;
+    cil_mutex_unlock(&g_lock);
+    return n;
+}
+
+size_t cil_gc_stack_depth(void)
+{
+    volatile char here = 0;
+    const char* p = (const char*)&here;
+    const char* b = t_self ? t_self->stack_base : NULL;
+    if (!b) return 0;
+    return (size_t)(b > p ? b - p : p - b);
 }
 
 /* ---------------------------------------------------------------- mark */
@@ -191,13 +435,36 @@ static void scan_range(const char* lo, const char* hi)
         mark_conservative((uintptr_t)*(void* const*)p);
 }
 
-static CIL_NOINLINE void collect_inner(void* regs)
+static void scan_stack(const char* lo, const char* base)
 {
-    void* here = NULL;
-    char* sp = (char*)&here;
+    if (!base || !lo) return;
+    if (lo < base) scan_range(lo, base + sizeof(void*));
+    else scan_range(base, lo);          /* upward-growing stack */
+}
+
+/* Called with g_lock held and every other thread stopped. */
+static void collect_locked(cil_thread* self, char* sp)
+{
     cil_gchdr* h;
     cil_gchdr** link;
+    cil_thread* th;
     size_t i, live = 0;
+    int64_t t0 = cil_platform_ticks(), dt;
+
+    /* every thread's allocation context joins the global list */
+    for (th = g_threads; th; th = th->next) {
+        if (th->objects) {
+            h = th->objects;
+            while (h->next) h = h->next;
+            h->next = g_objects;
+            g_objects = th->objects;
+            g_count += th->count;
+        }
+        th->objects = NULL;
+        th->count = 0;
+        th->bytes = 0;
+        th->unreported = 0;
+    }
 
     /* sorted object table for the conservative lookup */
     g_sorted = (cil_gchdr**)malloc((g_count ? g_count : 1) * sizeof(cil_gchdr*));
@@ -212,17 +479,26 @@ static CIL_NOINLINE void collect_inner(void* regs)
     }
 
     /* roots */
+    g_scanning = NULL;
     for (i = 0; i < g_n_ref_roots; i++) mark(*g_ref_roots[i]);
     for (i = 0; i < g_n_vt_roots; i++) mark_value((const char*)g_vt_roots[i].addr, g_vt_roots[i].type);
     for (i = 0; i < g_n_extra; i++) mark(*g_extra_roots[i]);
-    if ((char*)regs < sp) sp = (char*)regs;
-    if (g_stack_base) {
-        if (sp < g_stack_base) scan_range(sp, g_stack_base + sizeof(void*));
-        else scan_range(g_stack_base, sp);          /* upward-growing stack */
+    for (th = g_threads; th; th = th->next) {
+        mark(th->managed);
+        if (th->state == TS_STARTING) continue;
+        if (th->tls) scan_range(th->tls, th->tls + th->tls_size);
+        if (th == self) scan_stack(sp, th->stack_base);
+        else {
+            scan_stack(th->stack_lo, th->stack_base);
+            if (th->state == TS_SAFE) scan_range((const char*)&th->regs, (const char*)&th->regs + sizeof(jmp_buf));
+        }
     }
 
     /* trace */
     while (g_mark_top) scan_object((cil_object*)g_mark_stack[--g_mark_top]);
+
+    /* monitors of dead objects go before their objects do */
+    cil_monitor_prune();
 
     /* sweep */
     link = &g_objects;
@@ -246,6 +522,45 @@ static CIL_NOINLINE void collect_inner(void* regs)
     g_since = 0;
     g_threshold = live > g_min_threshold ? live : g_min_threshold;
     g_collections++;
+    dt = cil_platform_ticks() - t0;
+    g_pause_ticks += dt;
+    if (dt > g_pause_max) g_pause_max = dt;
+}
+
+static CIL_NOINLINE void collect_inner(void* regs)
+{
+    cil_thread* self = t_self;
+    char here = 0;
+    char* sp = (char*)regs < &here ? (char*)regs : &here;
+    cil_thread* th;
+    if (!self) no_thread();
+    cil_mutex_lock(&g_lock);
+    if (cil_gc_pending) {
+        /* another thread is collecting: stop like at a safepoint, that collection is ours too */
+        self->stack_lo = sp;
+        while (cil_gc_pending) {
+            self->state = TS_PARKED;
+            cil_cond_broadcast(&g_stopped);
+            cil_cond_wait(&g_resume, &g_lock);
+        }
+        self->state = TS_RUNNING;
+        cil_mutex_unlock(&g_lock);
+        return;
+    }
+    cil_gc_pending = 1;
+    self->state = TS_COLLECTING;
+    for (;;) {
+        int running = 0;
+        for (th = g_threads; th; th = th->next)
+            if (th != self && th->state == TS_RUNNING) { running = 1; break; }
+        if (!running) break;
+        cil_cond_wait(&g_stopped, &g_lock);
+    }
+    collect_locked(self, sp);
+    cil_gc_pending = 0;
+    self->state = TS_RUNNING;
+    cil_cond_broadcast(&g_resume);
+    cil_mutex_unlock(&g_lock);
 }
 
 void cil_gc_collect(void)
@@ -258,7 +573,15 @@ void cil_gc_collect(void)
 
 void cil_gc_print_stats(void)
 {
-    fprintf(stderr, "cil gc: %lu collections, %lu objects freed (%lu bytes), %lu objects live (%lu bytes)\n",
+    fprintf(stderr, "cil gc: %lu collections, %lu objects freed (%lu bytes), %lu objects live (%lu bytes), pauses %.3f ms total, %.3f ms max\n",
             (unsigned long)g_collections, (unsigned long)g_freed_objects, (unsigned long)g_freed_bytes,
-            (unsigned long)g_count, (unsigned long)g_live_bytes);
+            (unsigned long)g_count, (unsigned long)g_live_bytes,
+            (double)g_pause_ticks / 10000.0, (double)g_pause_max / 10000.0);
+}
+
+void cil_gc_get_stats(int64_t* collections, int64_t* pause_ticks, int64_t* pause_max_ticks)
+{
+    if (collections) *collections = (int64_t)g_collections;
+    if (pause_ticks) *pause_ticks = g_pause_ticks;
+    if (pause_max_ticks) *pause_max_ticks = g_pause_max;
 }

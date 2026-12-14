@@ -407,6 +407,14 @@ public sealed class TypeSystem
         return false;
     }
 
+    public bool HasAttribute(FieldDefInfo f, string attrFullName)
+    {
+        var r = f.Owner.M.MD;
+        foreach (var cah in f.Def.GetCustomAttributes())
+            if (AttrTypeName(r, r.GetCustomAttribute(cah).Constructor) == attrFullName) return true;
+        return false;
+    }
+
     public string FindRuntimeImport(MethodDefInfo md)
     {
         var r = md.Owner.M.MD;

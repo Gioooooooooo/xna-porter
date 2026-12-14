@@ -50,6 +50,8 @@ public sealed partial class MethodCompiler
     TType constrained;
     int cur;
     int leaveCounter;
+    bool volPrefix;      // `volatile.` applies to the next instruction
+    bool pollAtEntry;    // the method calls: GC poll at entry (bounds the time to a safepoint in recursion)
 
     public MethodCompiler(Compiler c, MethodInst m) { C = c; TS = c.TS; M = m; Mod = m.Def.Owner.M; ctx = m.Ctx; }
 
@@ -68,6 +70,7 @@ public sealed partial class MethodCompiler
         a.AddRange(M.Sig.ParameterTypes);
         args = a.ToArray();
         code = ILDecoder.Decode(body.GetILBytes());
+        pollAtEntry = code.Any(i => i.Op is System.Reflection.Metadata.ILOpCode.Call or System.Reflection.Metadata.ILOpCode.Callvirt or System.Reflection.Metadata.ILOpCode.Newobj);
         BuildRegions(body);
         eh = regions.Count > 0;
         foreach (var ins in code)
@@ -95,6 +98,9 @@ public sealed partial class MethodCompiler
             Labels(cur);
             try { Op(ins); }
             catch (CompileError e) { throw new CompileError($"{C.Describe(M)} IL_{cur:X4} {ins.Op}: {e.Message}"); }
+            if (ins.Op is not (System.Reflection.Metadata.ILOpCode.Volatile or System.Reflection.Metadata.ILOpCode.Unaligned
+                or System.Reflection.Metadata.ILOpCode.Tail or System.Reflection.Metadata.ILOpCode.Readonly or System.Reflection.Metadata.ILOpCode.Constrained))
+                volPrefix = false;
         }
         foreach (var r in regions) EmitDispatch(r);
         return Assemble();
@@ -121,6 +127,7 @@ public sealed partial class MethodCompiler
             if (r.Catches.Count > 0) o.Append($"    void* volatile ex{r.Id} = NULL;\n");
             else o.Append($"    void* volatile finex{r.Id} = NULL; int32_t volatile fincont{r.Id} = 0;\n");
         }
+        if (pollAtEntry) o.Append("    CIL_GC_POLL();\n");
         var text = sb.ToString();
         foreach (var r in regions.Where(r => r.IsFinally))
         {
@@ -277,6 +284,7 @@ public sealed partial class MethodCompiler
     void EmitLeave(int target)
     {
         st.Clear();
+        BackPoll(target);
         var crossed = regions.Where(r => r.TryContains(cur) && !r.TryContains(target)).OrderBy(r => r.TryEnd - r.TryStart).ToList();
         foreach (var r in crossed)
         {
@@ -297,7 +305,9 @@ public sealed partial class MethodCompiler
     // ------------------------------------------------------------------ control flow
 
     void Record(int t) { if (!states.ContainsKey(t)) states[t] = Clone(st); }
-    void Goto(int t) { Record(t); E($"goto {LabelFor(t, cur)};"); }
+    void Goto(int t) { Record(t); BackPoll(t); E($"goto {LabelFor(t, cur)};"); }
+    /// <summary>A backward branch (loop back-edge) is a GC safepoint.</summary>
+    void BackPoll(int target) { if (target <= cur) E("CIL_GC_POLL();"); }
 
     static string Truth(SV v) => v.K switch { SK.O or SK.Ref => $"{v.N} != NULL", _ => $"{v.N} != 0" };
 
@@ -329,6 +339,7 @@ public sealed partial class MethodCompiler
     {
         var b = Pop(); var a = Pop();
         Record(ins.Target);
+        BackPoll(ins.Target);
         E($"if ({Cond(op, un, a, b)}) goto {LabelFor(ins.Target, cur)};");
     }
 

@@ -10,8 +10,16 @@ public sealed partial class MethodCompiler
         if (t is NamedType n && n.Def.FullName == "System.Nullable`1") throw new CompileError("Nullable<T> is not supported yet");
     }
 
-    void LdInd(string ct, TType rt) { var p = Pop(); var k = C.KindOf(rt); PushE(k, rt, $"({StackCType(k, rt)})*({ct}*){p.N}"); }
-    void StInd(string ct) { var v = Pop(); var p = Pop(); E($"*({ct}*){p.N} = ({ct}){v.N};"); }
+    void LdInd(string ct, TType rt) { var p = Pop(); var k = C.KindOf(rt); PushE(k, rt, $"({StackCType(k, rt)})*({Vq}{ct}*){p.N}"); AcquireIfVolatile(); }
+    void StInd(string ct) { var v = Pop(); var p = Pop(); ReleaseIfVolatile(); E($"*({Vq}{ct}*){p.N} = ({ct}){v.N};"); }
+
+    // ---- `volatile.` prefix: the access goes through a volatile lvalue (the C compiler may not
+    // cache or reorder it) with an acquire fence after a load and a release fence before a store
+    // (ECMA-335 I.12.6.7); x64 needs only the compiler barrier, the PPU an lwsync.
+    string Vq => volPrefix ? "volatile " : "";
+    string VolLval(string lval, TType t) => volPrefix && C.KindOf(t) != SK.VT ? $"(*(volatile {C.CType(t)}*)&{lval})" : lval;
+    void AcquireIfVolatile() { if (volPrefix) E("CIL_ACQUIRE_FENCE();"); }
+    void ReleaseIfVolatile() { if (volPrefix) E("CIL_RELEASE_FENCE();"); }
 
     void LdElem(string ct, TType rt)
     {
@@ -235,7 +243,8 @@ public sealed partial class MethodCompiler
     void LdSFld(FieldRef f)
     {
         string n = StaticLval(f);
-        PushE(C.KindOf(f.Type), f.Type, LoadExpr(n, f.Type));
+        PushE(C.KindOf(f.Type), f.Type, LoadExpr(VolLval(n, f.Type), f.Type));
+        AcquireIfVolatile();
     }
 
     // ---- boxing
