@@ -46,9 +46,11 @@ def run(cmd, cwd=None, env=None, check=True, log_to=None, shell=False):
     try:
         p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              shell=shell, text=True, errors="replace")
-        tail = []
+        tail, errors = [], []
         for line in p.stdout:
             line = line.rstrip("\r\n")
+            if len(errors) < 3 and is_error_line(line) and line.strip() not in errors:
+                errors.append(line.strip())
             if out:
                 out.write(line + "\n")
             if _log_file:
@@ -65,8 +67,20 @@ def run(cmd, cwd=None, env=None, check=True, log_to=None, shell=False):
     if check and rc != 0:
         for line in tail:
             print("    " + line)
-        raise SystemExit("command failed with exit code %d" % rc)
+        # name the tool: the program and its script / project, not the whole command line
+        words = cmd if isinstance(cmd, list) else [shown]
+        name = " ".join(os.path.basename(w) for w in words[:8] if w.lower().endswith((".py", ".sh", ".csproj", ".dll", ".exe", ".bat"))
+                        or w in ("build", "pkg")) or words[0][:80]
+        raise SystemExit("%s failed with exit code %d (output: %s)%s" % (name, rc, log_to or "xnaport.log",
+                                                                          "".join("\n  " + e[:400] for e in errors)))
     return rc
+
+
+def is_error_line(line):
+    """A compiler / tool error line (MSVC, C#, gcc, make, Python) worth quoting in a stage failure."""
+    low = line.lower()
+    return (": error " in low or ": fatal error" in low or low.startswith(("error:", "error ", "fatal:", "traceback"))
+            or "error: " in low or "*** [" in line or "unhandled exception" in low)
 
 
 def wsl_path(p):
@@ -170,7 +184,12 @@ def stage_scan(args, g):
     log("== scan: CIL assemblies")
     ex = g.need("extract", "scan")
     prof = select_profile(args, ex.get("package"), None)
-    xex_tool = args.xex_tool or os.environ.get("XNAPORT_XEX_TOOL")
+    # the unpacker of an earlier scan is reused when resuming the work folder
+    xex_tool = args.xex_tool or os.environ.get("XNAPORT_XEX_TOOL") or g.d.get("xex_tool")
+    if xex_tool and not os.path.exists(xex_tool):
+        raise SystemExit("the XEX unpacker %s does not exist (--xex-tool / XNAPORT_XEX_TOOL)" % xex_tool)
+    if xex_tool:
+        g.d["xex_tool"] = os.path.abspath(xex_tool)
     r = package.scan(ex["root"], args.work, prof or {}, xex_tool, args.assembly, log)
     if prof is None and args.profile == "auto":
         prof = profiles.match(ex.get("package"), r["entry"])
@@ -643,6 +662,30 @@ def rpcs3_running():
     return [line.split('","')[1] for line in r.stdout.splitlines() if line.lower().startswith('"rpcs3.exe"')]
 
 
+RPCS3_FATAL = ("Thread terminated due to fatal error", "Emulation has been frozen", "Segfault", "Unhandled exception")
+
+
+def scan_rpcs3_log(path, pos, since):
+    """Reads RPCS3.log from pos (once this run's RPCS3 has rewritten it) for a fatal error line.
+    Returns (line or None, new position)."""
+    try:
+        st = os.stat(path)
+        if st.st_mtime < since:
+            return None, 0                       # still the previous run's log
+        if st.st_size < pos:
+            pos = 0
+        with open(path, "rb") as f:
+            f.seek(pos)
+            data = f.read()
+    except OSError:
+        return None, pos
+    cut = data.rfind(b"\n") + 1                  # only whole lines
+    for line in data[:cut].decode("utf-8", "replace").splitlines():
+        if any(k in line for k in RPCS3_FATAL):
+            return line.strip().lstrip("�")[:300], pos + cut
+    return None, pos + cut
+
+
 def run_ps3(args, g, text, name):
     st = g.d["settings"]
     game = g.need("install", "run")["ps3"]
@@ -669,21 +712,27 @@ def run_ps3(args, g, text, name):
     p = subprocess.Popen([os.path.join(rp, "rpcs3.exe"), "--no-gui", "--config", cfg, os.path.join(usr, "EBOOT.BIN")], cwd=rp)
     log("RPCS3 pid %d" % p.pid)
     game_log = os.path.join(usr, "xna_log.txt")
-    rc, finished_at = None, None
+    # The game's log is not read while RPCS3 runs: the runtime opens it for every write, and
+    # when another process has it open at that moment RPCS3's sys_fs_open fails with a host
+    # sharing violation, which it treats as a fatal error (seen in a long run). RPCS3 exits
+    # by itself when the program returns. RPCS3's own log is safe to read (the guest never
+    # opens it): a fatal error there stops the run instead of waiting for the timeout.
+    rc = None
+    rlog, rlog_pos, fatal_at, fatal = os.path.join(rp, "log", "RPCS3.log"), 0, None, None
     while True:
         rc = p.poll()
         if rc is not None:
             break
         el = time.time() - t
-        if os.path.exists(game_log):
-            with open(game_log, encoding="utf-8", errors="replace") as f:
-                tail = f.read()
-            if "cil2c: exit code" in tail or "Unhandled exception" in tail:
-                finished_at = finished_at or time.time()
-        if finished_at and time.time() - finished_at > 30:
-            log("program finished, RPCS3 still open after 30 s: closing it (pid %d)" % p.pid)
+        if fatal is None:
+            fatal, rlog_pos = scan_rpcs3_log(rlog, rlog_pos, t)
+            if fatal:
+                fatal_at = time.time()
+                log("RPCS3 reports a fatal error: %s" % fatal)
+        if fatal_at and time.time() - fatal_at > 15:
+            log("closing RPCS3 (pid %d) after the fatal error" % p.pid)
             p.kill()
-            rc = "killed"
+            rc = "fatal"
             break
         if el > args.timeout:
             log("timeout after %d s: closing RPCS3 (pid %d)" % (args.timeout, p.pid))
@@ -717,7 +766,10 @@ def run_ps3(args, g, text, name):
     log("  program end: %s" % ("cil2c: exit code 0 (TTY)" if "cil2c: exit code 0" in tty else
                                "game loop left, RPCS3 exit code 0" if finished else "NOT SEEN"))
     ok = check_expect(args, g, text_log + tty) and finished
-    g.d.setdefault("runs", []).append({"target": "ps3", "name": name, "dir": rd, "exit": rc, "ok": ok})
+    run_rec = {"target": "ps3", "name": name, "dir": rd, "exit": rc, "ok": ok}
+    if fatal:
+        run_rec["fatal"] = fatal
+    g.d.setdefault("runs", []).append(run_rec)
     g.save()
     return ok
 
@@ -725,12 +777,15 @@ def run_ps3(args, g, text, name):
 def stage_run(args, g):
     text, name = automation_text(args, g)
     log("automation (%s):\n    %s" % (name, text.strip().replace("\n", "\n    ")))
-    ok = True
+    bad = []
     for tgt in args.targets:
-        ok &= (run_pc if tgt == "pc" else run_ps3)(args, g, text, name)
+        ok = (run_pc if tgt == "pc" else run_ps3)(args, g, text, name)
         log("run %s: %s" % (tgt, "PASS" if ok else "FAIL"))
-    if not ok:
-        raise SystemExit(1)
+        if not ok:
+            r = g.d["runs"][-1]
+            bad.append("run %s/%s FAIL (exit %s%s; logs in %s)" % (tgt, name, r["exit"], ", " + r["fatal"] if r.get("fatal") else "", r["dir"]))
+    if bad:
+        raise SystemExit("; ".join(bad))
 
 
 # ---------------------------------------------------------------------------- main
@@ -771,6 +826,7 @@ def main(argv=None):
     ap.add_argument("--expect", action="append", help="log line the run must print (repeatable)")
     ap.add_argument("--timeout", type=int, default=3600, help="seconds a run may take")
     ap.add_argument("--list-profiles", action="store_true")
+    ap.add_argument("--status", action="store_true", help="print the state of every stage of the work folder and exit")
     args = ap.parse_args(argv)
 
     if args.list_profiles:
@@ -786,6 +842,11 @@ def main(argv=None):
     args.work = os.path.abspath(args.work)
     if os.path.commonpath([args.work, REPO]) == REPO:
         raise SystemExit("the work folder holds game data and code derived from it: put it outside the repository")
+    if args.status:
+        if not os.path.exists(os.path.join(args.work, "game.json")):
+            raise SystemExit("no game.json in %s: nothing has run there" % args.work)
+        print_summary(Game(args.work))
+        return 0
     os.makedirs(args.work, exist_ok=True)
     args.targets = ["pc", "ps3"] if args.target == "all" else [args.target]
 
@@ -809,15 +870,93 @@ def main(argv=None):
     log("xnaport %s" % " ".join(argv if argv is not None else sys.argv[1:]))
     log("work %s, target %s, stages %s" % (args.work, args.target, ",".join(stages)))
     g = Game(args.work)
+    if args.input is None:
+        args.input = g.d.get("input")          # resuming a work folder: the input it was made from
     if "extract" in stages and not args.input:
         ap.error("the extract stage needs the input package or folder")
-    if args.input is None:
-        args.input = g.d.get("input")
     fns = {"extract": stage_extract, "scan": stage_scan, "compile": stage_compile, "content": stage_content,
            "title": stage_title, "build": stage_build, "package": stage_package, "install": stage_install,
            "run": stage_run}
-    for s in STAGES:
-        if s in stages:
-            fns[s](args, g)
+    failed, ran = None, []
+    for s in [s for s in STAGES if s in stages]:
+        per_target = s in TARGET_STAGES
+        for tgt in (args.targets if per_target else [None]):
+            if s == "install" and tgt != "ps3":
+                continue                                  # only the PS3 build is installed (in RPCS3)
+            key = "%s:%s" % (s, tgt) if tgt else s
+            ran.append(key)
+            a = argparse.Namespace(**vars(args))
+            if tgt:
+                a.targets = [tgt]
+            t = time.time()
+            rec = {"status": "running", "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+            g.d.setdefault("stages", {})[key] = rec
+            g.save()
+            err = None
+            try:
+                fns[s](a, g)
+            except SystemExit as e:
+                err = e.code if isinstance(e.code, str) else ("failed (exit code %s)" % e.code if e.code else None)
+            except KeyboardInterrupt:
+                err = "interrupted"
+            except Exception as e:                        # a bug in the porter: keep the traceback
+                import traceback
+                err = "%s: %s (porter error, traceback in xnaport.log)" % (type(e).__name__, e)
+                if _log_file:
+                    _log_file.write(traceback.format_exc())
+            rec.update({"status": "failed" if err else "ok", "seconds": round(time.time() - t, 1)})
+            if err:
+                rec["error"] = err
+            g.d["stages"][key] = rec
+            g.save()
+            if err:
+                log("stage %s FAILED: %s" % (key, err))
+                failed = failed or (s, tgt)
+                if s != "run":                            # later stages need this one; other runs can go on
+                    break
+        if failed:
+            break
+    print_summary(g, ran)
+    if failed:
+        s, tgt = failed
+        rest = [x for x in stages if STAGES.index(x) >= STAGES.index(s)]
+        log("resume after fixing it with:\n    python tools\\xnaport.py --work \"%s\" --target %s --stages %s%s" % (
+            args.work, tgt or args.target, ",".join(rest), resume_options(args)))
+        return 1
     log("done")
     return 0
+
+
+TARGET_STAGES = ("build", "package", "install", "run")
+
+
+def resume_options(args):
+    out = []
+    for opt, v in (("--autotest", args.autotest), ("--profile", None if args.profile == "auto" else args.profile),
+                   ("--xex-tool", args.xex_tool), ("--exit-frame", args.exit_frame), ("--shots", args.shots)):
+        if v is not None:
+            out.append('%s "%s"' % (opt, v) if " " in str(v) else "%s %s" % (opt, v))
+    return (" " + " ".join(out)) if out else ""
+
+
+def print_summary(g, ran=None):
+    """The state of every stage recorded in game.json (this and earlier invocations)."""
+    recs = g.d.get("stages", {})
+    log("stages (%s; * = this invocation):" % g.path)
+    for s in STAGES:
+        keys = sorted(k for k in recs if k == s or k.startswith(s + ":"))
+        if not keys and s in g.d and s != "run":
+            log("    %-12s done    (recorded in game.json before stage records)" % s)
+        for k in keys:
+            r = recs[k]
+            line = "  %s %-12s %-7s %-19s %7s" % ("*" if ran and k in ran else " ", k, r.get("status", "?"),
+                                                   r.get("started", ""), ("%.0f s" % r["seconds"]) if "seconds" in r else "")
+            if r.get("error"):
+                line += "  " + r["error"].splitlines()[0][:200]
+            log(line)
+    last = {}
+    for r in g.d.get("runs", []):
+        last[(r["target"], r["name"])] = r
+    for (tgt, name), r in sorted(last.items()):
+        log("    last run %s/%s: %s, exit %s, %s%s" % (tgt, name, "PASS" if r.get("ok") else "FAIL", r.get("exit"),
+                                                  r.get("dir"), ("  (" + r["fatal"] + ")") if r.get("fatal") else ""))

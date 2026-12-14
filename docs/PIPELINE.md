@@ -205,8 +205,33 @@ with `cil2c: exit code 0`) and every expected line (the profile's `expect` for t
 On the PS3, RPCS3 is started with `--no-gui --config ps3/rpcs3-game.yml` (`--rpcs3-config` for
 another, e.g. `ps3/rpcs3-game-llvm.yml`). If another RPCS3 is running the run waits for it (up
 to `--rpcs3-wait` seconds, default 900), because two instances share RPCS3's log folder. RPCS3
-is closed (only the process the run started) 30 s after the program has finished if it has not
-exited by itself, or after `--timeout`.
+exits by itself when the program returns. The game's `xna_log.txt` is not read while RPCS3 runs:
+the runtime opens it for every write, and if another process has it open at that moment RPCS3's
+`sys_fs_open` fails with a host sharing violation that it treats as a fatal error (this ended a
+long run at 2:55). RPCS3's own `RPCS3.log` is followed instead: on a fatal error there (`Thread
+terminated due to fatal error`, an emulation freeze, a segfault) RPCS3 is closed 15 s later and
+the error is recorded with the run; otherwise only `--timeout` closes it (only the process the
+run started).
+
+## Failures, resuming and `--status`
+
+Every stage is recorded in `game.json` under `stages` (the target-specific stages per target:
+`build:pc`, `build:ps3`, `package:ps3`, `install:ps3`, `run:pc`, ...) with its status (`ok`,
+`failed`, `running` for one that was interrupted), start time, duration and, for a failure, the
+error: which tool failed and the log file that has its output (`cil2c.log`,
+`convert_content.log`, `build_effects.log`, `pc\build.log`, `ps3\build.log`, `ps3\pkg.log`, the
+run folder). A failed stage stops the invocation (a failed run of one target still lets the run
+of the other target go ahead); xnaport then prints the state of every stage and the command that
+resumes from the failed stage with the same work folder, and exits with code 1. An error inside
+the porter itself is reported with its traceback in `xnaport.log`.
+
+```powershell
+python tools\xnaport.py --work ..\xnaport-work\mygame --status     # the state of every stage
+```
+
+Each stage reads only what the earlier ones recorded, so a run can resume anywhere with
+`--stages` or `--from`; stages that are up to date skip their work (the extraction of the same
+package, the XNB conversion of unchanged files, unchanged files in the PS3 build tree).
 
 ## Profiles
 
