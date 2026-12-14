@@ -316,7 +316,11 @@ def stage_content_audio(args, src, out):
         return
     stamp_file = os.path.join(out, "_xnaport_audio_stamp.json")
     ffmpeg = args.ffmpeg or os.environ.get("XNAPORT_FFMPEG") or os.environ.get("FFMPEG") or "ffmpeg"
-    stamp = {"source": src, "files": tree_stamp(src, XACT_EXT + (".xnb",)), "ffmpeg": ffmpeg}
+    tools = hashlib.sha1()               # the converter itself: a changed output format redoes the step
+    for t in ("tools/audio/build_audio.py", "content/xact.py", "content/xma.py", "content/xma_banks.py", "content/xma_xnb.py"):
+        with open(os.path.join(REPO, t), "rb") as f:
+            tools.update(f.read())
+    stamp = {"source": src, "files": tree_stamp(src, XACT_EXT + (".xnb",)), "ffmpeg": ffmpeg, "tools": tools.hexdigest()}
     report = os.path.join(out, "_audio_report.json")
     if os.path.exists(stamp_file) and os.path.exists(report):
         with open(stamp_file, encoding="utf-8") as f:

@@ -132,7 +132,7 @@ def read_song(path: str) -> dict:
     return {"stream": name, "duration_ms": duration}
 
 
-def convert_one(game: str, out: str, rel: str, ffmpeg: str, codec: int) -> dict | None:
+def convert_one(game: str, out: str, rel: str, ffmpeg: str, codec: int, stream_codec: int | None = None) -> dict | None:
     src = os.path.join(game, rel)
     try:
         kind, platform = peek_primary_reader(src)
@@ -157,7 +157,7 @@ def convert_one(game: str, out: str, rel: str, ffmpeg: str, codec: int) -> dict 
             song = read_song(src)
             stream = os.path.join(os.path.dirname(src), song["stream"])
             pcm, ch, rate = xma.decode_file(ffmpeg, stream)
-            d = xma_banks.encode(ffmpeg, pcm, ch, rate, codec, xma_banks.IMA_BLOCK_STREAM)
+            d = xma_banks.encode(ffmpeg, pcm, ch, rate, stream_codec or codec, xma_banks.IMA_BLOCK_STREAM)
             p = os.path.join(out, base + ".cmsong")
             os.makedirs(os.path.dirname(p), exist_ok=True)
             xma_banks.write_cmwb(p, os.path.basename(base), [d], [(0, 0)], True)
@@ -169,9 +169,11 @@ def convert_one(game: str, out: str, rel: str, ffmpeg: str, codec: int) -> dict 
     return rep
 
 
-def convert_all(game: str, out: str, rels: list, ffmpeg: str, codec: int, jobs: int = 8) -> list:
+def convert_all(game: str, out: str, rels: list, ffmpeg: str, codec: int, jobs: int = 8,
+                stream_codec: int | None = None) -> list:
+    """SoundEffects in `codec` (in memory), Songs in `stream_codec` (streamed; default `codec`)."""
     with ThreadPoolExecutor(max(1, jobs)) as ex:
-        res = list(ex.map(lambda rel: convert_one(game, out, rel, ffmpeg, codec), rels))
+        res = list(ex.map(lambda rel: convert_one(game, out, rel, ffmpeg, codec, stream_codec), rels))
     res = [r for r in res if r]
     for r in res:
         print(r)

@@ -8,6 +8,10 @@ codec the PPU decodes for free while mixing:
              4 bits per sample: 1024-byte blocks for banks kept in memory, 2048-byte blocks
              for streamed banks
   PCM16      16-bit big-endian PCM in 1024-frame blocks (4x the size; best quality)
+  Vorbis     (streamed banks only) one Ogg Vorbis file per entry (FFmpeg's libvorbis), about a
+             third of IMA ADPCM at quality 3; the runtime's stream thread decodes it with
+             stb_vorbis into 1024-frame blocks of 16-bit PCM, so block_align is 1024 x 2 x channels
+             and the stored size is the Ogg file's
 
 at the entry's own sample rate and channel count (the mixer resamples to 48 kHz).
 
@@ -21,7 +25,7 @@ at the entry's own sample rate and channel count (the mixer resamples to 48 kHz)
   20  char[32] bank name (XACT szBankName: sound banks refer to wave banks by this name)
   52  u32[3]   reserved
   64  entries, 32 bytes each:
-      u8 codec (1 PCM16 BE, 2 IMA ADPCM), u8 channels, u16 block align (bytes, all channels),
+      u8 codec (1 PCM16 BE, 2 IMA ADPCM, 4 Ogg Vorbis), u8 channels, u16 block align (bytes, all channels),
       u32 sample rate, u32 frames, u32 frames per block, u32 offset (from the data offset),
       u32 size, u32 loop start (frames), u32 loop length (frames, 0 = no loop region)
   data offset: the waves, each a whole number of blocks
@@ -43,15 +47,17 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import xact, xma
 
-CODEC_PCM16BE, CODEC_IMA = 1, 2
-CODEC_NAMES = {"pcm16": CODEC_PCM16BE, "ima": CODEC_IMA}
+CODEC_PCM16BE, CODEC_IMA, CODEC_VORBIS = 1, 2, 4
+CODEC_NAMES = {"pcm16": CODEC_PCM16BE, "ima": CODEC_IMA, "vorbis": CODEC_VORBIS}
+CODEC_LABEL = {v: k for k, v in CODEC_NAMES.items()}
+VORBIS_QUALITY = 3.0     # libvorbis -q:a (build_audio.py --vorbis-quality)
 PCM_BLOCK_FRAMES = 1024
 IMA_BLOCK_MEMORY = 1024
 IMA_BLOCK_STREAM = 2048
 STREAM_ALIGN = 2048
 MEMORY_ALIGN = 16
 FLAG_STREAMED = 1
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 
 # checks of a decoded wave (content/xma.analyze). Samples are converted to 16 bits with
 # clamping: FFmpeg's float output exceeds 1.0 on loud effects (up to 1.67 in Charlie
@@ -136,6 +142,14 @@ def _swapped(pcm: array.array) -> bytes:
 def encode(ffmpeg: str, pcm: array.array, channels: int, rate: int, codec: int, ima_block: int) -> dict:
     """16-bit samples -> runtime codec blocks."""
     frames = len(pcm) // channels
+    if codec == CODEC_VORBIS:
+        raw = pcm.tobytes() if sys.byteorder == "little" else _swapped(pcm)
+        ogg = xma.ffmpeg_run(ffmpeg, ["-f", "s16le", "-ar", str(rate), "-ac", str(channels), "-i", "pipe:0",
+                                      "-c:a", "libvorbis", "-q:a", "%g" % VORBIS_QUALITY, "-f", "ogg", "pipe:1"], raw)
+        if ogg[:4] != b"OggS":
+            raise AudioBuildError("FFmpeg did not write an Ogg stream")
+        return {"codec": CODEC_VORBIS, "channels": channels, "rate": rate, "frames": frames,
+                "block_align": PCM_BLOCK_FRAMES * 2 * channels, "frames_per_block": PCM_BLOCK_FRAMES, "data": ogg}
     if codec == CODEC_IMA:
         raw = pcm.tobytes() if sys.byteorder == "little" else _swapped(pcm)
         wav = xma.parse_wav(xma.ffmpeg_run(ffmpeg, ["-f", "s16le", "-ar", str(rate), "-ac", str(channels), "-i", "pipe:0",
@@ -195,8 +209,9 @@ def build_entry(ffmpeg: str, xwb_path: str, wb: xact.WaveBank, e: xact.WaveEntry
     with open(xwb_path, "rb") as f:
         f.seek(e.offset)
         raw = f.read(e.length)
-    key = hashlib.sha1(raw + struct.pack(">IIIIII", CACHE_VERSION, codec, ima_block, e.format.raw, e.duration,
-                                         int(measure_snr))).hexdigest()[:20]
+    key = hashlib.sha1(raw + struct.pack(">IIIIIII", CACHE_VERSION, codec, ima_block, e.format.raw, e.duration,
+                                         int(measure_snr),
+                                         int(VORBIS_QUALITY * 100) if codec == CODEC_VORBIS else 0)).hexdigest()[:20]
     cpath = os.path.join(cache_dir, f"{key}.bin") if cache_dir else None
     if cpath and os.path.exists(cpath):
         with open(cpath, "rb") as f:
@@ -286,6 +301,8 @@ def build_wavebank(xwb_path: str, out_path: str, ffmpeg: str, codec: int = CODEC
     wb = xact.read_wavebank_header(xwb_path)
     if streamed is None:
         streamed = wb.streaming
+    if codec == CODEC_VORBIS and not streamed:
+        raise AudioBuildError("Vorbis is for streamed banks only (the runtime decodes it on the stream thread)")
     ima_block = IMA_BLOCK_STREAM if streamed else IMA_BLOCK_MEMORY
     bank = os.path.splitext(os.path.basename(xwb_path))[0]
     t0 = time.time()
@@ -337,12 +354,12 @@ def build_wavebank(xwb_path: str, out_path: str, ffmpeg: str, codec: int = CODEC
         manifest.append(m)
     with open(out_path + ".json", "w", encoding="utf-8") as f:
         json.dump({"bank": wb.name, "source": os.path.basename(xwb_path), "streamed": streamed,
-                   "codec": {CODEC_IMA: "ima", CODEC_PCM16BE: "pcm16"}[codec], "entries": manifest}, f, indent=1)
+                   "codec": CODEC_LABEL[codec], "entries": manifest}, f, indent=1)
     deficits = [e.duration - d["frames"] for e, d in zip(wb.entries, decoded)]
     snrs = sorted(d["ima_snr_db"] for d in decoded if "ima_snr_db" in d)
     rep = {"bank": bank, "file": os.path.basename(out_path), "entries": len(decoded), "streamed": streamed,
            "xact_streaming": wb.streaming, "codecs_in": sorted({e.format.codec for e in wb.entries}),
-           "codec": {CODEC_IMA: "ima", CODEC_PCM16BE: "pcm16"}[codec],
+           "codec": CODEC_LABEL[codec],
            "source_bytes": sum(e.length for e in wb.entries), "out_bytes": os.path.getsize(out_path),
            "pcm16_bytes": sum(d["frames"] * d["channels"] * 2 for d in decoded),
            "seconds": round(sum(d["frames"] / d["rate"] for d in decoded), 1),

@@ -16,7 +16,7 @@ flowchart LR
 | --- | --- |
 | Build step | `tools/audio/build_audio.py`, `content/xact.py`, `content/xma.py`, `content/xma_banks.py`, `content/xma_xnb.py` |
 | Managed API | `xna/Xna/Audio.cs` (XACT), `xna/Xna/SoundEffect.cs` (SoundEffect, SoundEffectInstance, AudioListener/Emitter, FrameworkDispatcher), `xna/Xna/Media.cs` (Song, MediaPlayer, MediaQueue) |
-| Native mixer | `xna/native/audio/cmaudio.h` (the API), `cmaudio.c` (banks, voices, mixing), `cmaudio_platform.h`, `cmaudio_pc.c` (Win32, waveOut), `cmaudio_ps3.c` (lv2, PSL1GHT libaudio) |
+| Native mixer | `xna/native/audio/cmaudio.h` (the API), `cmaudio.c` (banks, voices, mixing), `cmaudio_platform.h`, `cmaudio_pc.c` (Win32, waveOut), `cmaudio_ps3.c` (lv2, PSL1GHT libaudio), `stb_vorbis.c` (Sean Barrett's public-domain Vorbis decoder, vendored unchanged) |
 | Tests | `tests/audio` (build step, `python -m pytest tests/audio`) |
 
 ## Build step
@@ -38,15 +38,18 @@ game runs silent (every cue / sound reads as stopped at once). Decoded waves are
 | --- | --- | --- |
 | `<name>.xgs` | `<name>.cmgs` | categories, variables, RPC curves |
 | `<bank>.xsb` | `<bank>.cmsb` | cues, sounds, tracks, events, variation tables, flattened for the runtime |
-| `<bank>.xwb` | `<bank>.cmwb` + `.cmwb.json` | every wave decoded by FFmpeg, re-encoded as IMA ADPCM (default) or 16-bit big-endian PCM, with a per-entry manifest and signal checks |
+| `<bank>.xwb` | `<bank>.cmwb` + `.cmwb.json` | every wave decoded by FFmpeg and re-encoded, with a per-entry manifest and signal checks: in-memory banks as IMA ADPCM (`--codec`, or 16-bit big-endian PCM), streamed banks as Ogg Vorbis (`--stream-codec`, libvorbis quality 3 by default, `--vorbis-quality`) |
 | `<asset>.xnb` (SoundEffect) | `<asset>.cmsnd` | one in-memory wave (PCM, MS ADPCM or XMA2 source) |
-| `<asset>.xnb` (Song) | `<asset>.cmsong` | the song's stream file (WMA / XMA / WAV, anything FFmpeg reads) as one streamed wave |
+| `<asset>.xnb` (Song) | `<asset>.cmsong` | the song's stream file (WMA / XMA / WAV, anything FFmpeg reads) as one streamed wave (Ogg Vorbis) |
 
 The parsing of the Xbox 360 XACT files is described in [CONTENT.md §11](CONTENT.md#11-xact-audio);
 the `.cmwb` layout is at the top of `content/xma_banks.py`. Waves keep their own rate and
 channel count (the mixer resamples). A wave bank is streamed from disk when XACT marks it
 streaming, when it is listed in `--stream`, or when its decoded size is over 48 MB
-(`--stream-over-mb`, for the PS3's memory); otherwise it is loaded whole.
+(`--stream-over-mb`, for the PS3's memory); otherwise it is loaded whole. Vorbis is only used
+for streamed waves: IMA ADPCM costs nothing to decode while mixing, Vorbis is decoded ahead
+by the stream thread, which keeps the mixer's time per block flat. Without FFmpeg's libvorbis
+encoder streamed banks fall back to `--codec`.
 
 ## Runtime
 
@@ -73,7 +76,11 @@ the stream thread reads; neither allocates, logs or touches managed objects.
   state-variable filter (low / band / high pass, notch), volume and pan with per-block
   ramps, loop count (255 = forever) and loop region, a 5 ms fade on `Stop`.
 * Streamed banks: a ring of 24 codec blocks per voice, filled by the stream thread 8
-  blocks per read; a voice starts once 4 blocks are in. Voices started in the same frame
+  blocks per read; a voice starts once 4 blocks are in. For an Ogg Vorbis wave the stream
+  thread decodes instead of copying (stb_vorbis pushdata API, a 384 KB arena and a 64 KB
+  input buffer per stream slot, allocated by the game thread at the slot's first Vorbis
+  voice), into ring blocks of 1024 frames of 16-bit PCM; a jump back (a loop) reopens the
+  decoder at the start of the file and decodes forward to the block. Voices started in the same frame
   with the group flag (XACT tracks of one sound, e.g. the stems of a song) start on the
   same sample once all have data.
 * Output: PC `waveOut`, 6 buffers of 512 frames; PS3 libaudio, one 2-channel port of 16
@@ -102,8 +109,23 @@ captures, without listening.
 
 **Charlie Murder** (4 XACT wave banks, 655 XMA waves; one `.xgs` with 12 categories,
 9 variables, 2 RPC curves): `fx` (15.8 MB) and `vox` (18.2 MB) in memory, `music` and
-`track` streamed. The title music starts in the first frames; menu and gameplay cues add
-voices (8 played by frame 2400 of the boot automation, peak 3 at a time).
+`track` streamed.
+
+| Bank | XMA source | 16-bit PCM | Output | Codec |
+| --- | --- | --- | --- | --- |
+| fx (187 waves, 411 s) | 6.1 MB | 62.3 MB | 15.8 MB | IMA ADPCM, in memory |
+| vox (402 waves, 425 s) | 5.7 MB | 71.3 MB | 18.2 MB | IMA ADPCM, in memory |
+| music (48 waves, 3.6 h) | 198.3 MB | 2,154.8 MB | 161.0 MB | Ogg Vorbis q3, streamed |
+| track (18 waves, 33 min) | 18.0 MB | 328.4 MB | 21.2 MB | Ogg Vorbis q3, streamed |
+
+With IMA ADPCM for the streamed banks too, music and track took 623 MB (540.6 + 82.4); Vorbis
+brings the four banks from 657 MB to 216 MB. Converting from scratch takes about 110 s
+(FFmpeg XMA decoding and libvorbis encoding, 10 jobs); over the first 20 s of the boot run (title music only)
+the mix level per 5 s matches the IMA build within 0.4 dB.
+
+The title music starts in the first frames; menu and gameplay cues add
+voices (8 to 13 played by frame 2400 of the boot automation, depending on timing; peak 3-4 at
+a time).
 
 | Run | Output | Underruns (device / stream) | Mix per 256-frame block |
 | --- | --- | --- | --- |

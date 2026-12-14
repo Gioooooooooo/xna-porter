@@ -91,6 +91,14 @@ def ffmpeg_run(ffmpeg: str, args: list, data: bytes | None) -> bytes:
     return cp.stdout
 
 
+def ffmpeg_has_encoder(ffmpeg: str, name: str) -> bool:
+    try:
+        out = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True).stdout.decode(errors="replace")
+    except OSError:
+        return False
+    return any(line.split()[1:2] == [name] for line in out.splitlines() if line.strip())
+
+
 def ffmpeg_has_decoder(ffmpeg: str, name: str) -> bool:
     try:
         out = subprocess.run([ffmpeg, "-hide_banner", "-decoders"], capture_output=True).stdout.decode(errors="replace")
