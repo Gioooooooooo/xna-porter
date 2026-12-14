@@ -278,6 +278,7 @@ def stage_content(args, g):
         if "ps3" in args.targets:
             cmd += ["--cgcomp", "--distro", args.distro]
         run(cmd, log_to=os.path.join(args.work, "build_effects.log"))
+    stage_content_audio(args, src, out)
     # every other file in Content (data the game opens itself) goes over unchanged
     n = sync_tree(src, out, exclude=lambda rel, is_dir: (not is_dir) and rel.lower().endswith(CONVERTED_EXT + XACT_EXT))
     log("other Content files copied: %d new or changed" % n)
@@ -285,6 +286,43 @@ def stage_content(args, g):
         json.dump(stamp, f)
     g.d["content"] = {"dir": out, "totals": tot}
     g.save()
+
+
+def stage_content_audio(args, src, out):
+    """XACT projects and XNB SoundEffect/Song -> .cmgs/.cmsb/.cmwb/.cmsnd/.cmsong
+    (tools/audio/build_audio.py, docs/AUDIO.md). Needs an FFmpeg with the xma2 decoder;
+    without one the game runs silent."""
+    if args.no_audio:
+        log("audio conversion skipped (--no-audio)")
+        return
+    stamp_file = os.path.join(out, "_xnaport_audio_stamp.json")
+    ffmpeg = args.ffmpeg or os.environ.get("XNAPORT_FFMPEG") or os.environ.get("FFMPEG") or "ffmpeg"
+    stamp = {"source": src, "files": tree_stamp(src, XACT_EXT + (".xnb",)), "ffmpeg": ffmpeg}
+    report = os.path.join(out, "_audio_report.json")
+    if os.path.exists(stamp_file) and os.path.exists(report):
+        with open(stamp_file, encoding="utf-8") as f:
+            if json.load(f) == stamp and not args.force_content:
+                log("audio conversion up to date (%s)" % report)
+                return
+    cmd = [sys.executable, os.path.join(TOOLS, "audio", "build_audio.py"), "--game", src, "--out", out,
+           "--ffmpeg", ffmpeg, "--cache", os.path.join(args.work, "cache", "audio")]
+    if args.jobs:
+        cmd += ["--jobs", str(args.jobs)]
+    rc = run(cmd, log_to=os.path.join(args.work, "build_audio.log"), check=False)
+    if rc == 2:
+        log("WARNING: no FFmpeg with the xma2 decoder (%s): audio not converted, the game runs silent "
+            "(--ffmpeg or XNAPORT_FFMPEG)" % ffmpeg)
+        return
+    if rc not in (0, 1):
+        raise SystemExit("build_audio.py failed (%d), see %s" % (rc, os.path.join(args.work, "build_audio.log")))
+    with open(report, encoding="utf-8") as f:
+        rep = json.load(f)
+    log("audio: %d wave banks (%d waves, %d streamed banks), %d sound banks, %d XNB audio assets%s" % (
+        len(rep["wave_banks"]), sum(w["entries"] for w in rep["wave_banks"]),
+        sum(1 for w in rep["wave_banks"] if w.get("streamed")), len(rep["sound_banks"]), len(rep["xnb"]),
+        ", %d waves with problems" % sum(len(w["problems"]) for w in rep["wave_banks"]) if rc == 1 else ""))
+    with open(stamp_file, "w", encoding="utf-8") as f:
+        json.dump(stamp, f)
 
 
 def title_exclude(g):
@@ -715,6 +753,8 @@ def main(argv=None):
     ap.add_argument("--jobs", type=int, default=0, help="content converter processes")
     ap.add_argument("--content-args", help="extra arguments for tools/convert_content.py")
     ap.add_argument("--force-content", action="store_true", help="convert the XNB files even if up to date")
+    ap.add_argument("--ffmpeg", help="FFmpeg with the xma2 decoder for the audio conversion (env XNAPORT_FFMPEG, FFMPEG, then PATH)")
+    ap.add_argument("--no-audio", action="store_true", help="content: skip the audio conversion")
     ap.add_argument("--debug-c", action="store_true", help="PC: /Od /Zi instead of /O2")
     ap.add_argument("--ps3-opt", default="-O1", help="ppu-gcc optimisation of the generated game code")
     ap.add_argument("--distro", default="Arch", help="WSL distro with the PS3 toolchain in /usr/local/ps3dev")
