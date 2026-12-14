@@ -1,6 +1,6 @@
-"""Xbox 360 content decoder/converter for the Charlie Murder PS3 port.
+"""Xbox 360 content decoder/converter for xna-porter.
 
-Reads the Xbox 360 (platform 'x') XNB files and XACT banks of the XBLA build. No game data
+Reads Xbox 360 (platform 'x') XNB files and XACT banks. No game data
 lives in this repository; point the tools at your own extracted package.
 
     python tools/convert_content.py --help

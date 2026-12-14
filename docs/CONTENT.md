@@ -462,6 +462,12 @@ Writes `<name>.rsxt` (textures, font textures), `<name>.font.json`, `<name>.fx.t
 `<name>.fx.json`, `sfx/<bank>.bank.json`, and `_report.json` with per-file results and
 totals. Runs in parallel processes (`--jobs`, default CPU count - 1).
 
+In the porting pipeline the content stage of `tools/xnaport.py` runs this converter over the
+game's `Content` folder (without `--verify`: there is no PC oracle for an unknown game), then
+`tools/build_effects.py` for every effect the report lists, and copies every other file of
+`Content` unchanged ([PIPELINE.md](PIPELINE.md#content)). For Charlie Murder that run took 85 s
+(502 XNB, 0 errors) plus 7 s for the effects.
+
 ## 13. Results
 
 Full run on the retail package (`--verify`, 10 jobs, 174 s):
@@ -490,8 +496,10 @@ Full run on the retail package (`--verify`, 10 jobs, 174 s):
 
 ## 14. Open items
 
-* Effect translation to RSX (NV40) fragment programs is not started; the disassembly,
-  constant/literal maps and the PC `ps_2_0` code are the inputs for it.
+* Effects: `content/xenos2cg.py` translates single-shader pixel effects to Cg (compiled for
+  the RSX by `cgcomp`) and `tools/build_effects.py` derives the GLSL form for the PC
+  ([BOOT.md](BOOT.md#effects)); effects with runtime loop counts, vertex shaders and
+  multi-pass techniques are not translated yet.
 * XMA decoding (all 655 wave entries are XMA) is not implemented.
 * Complex sounds, variation tables and `.xgs` categories/variables are not decoded.
 * RSX layout rules (swizzle order, shared pitch for linear mip chains, pitch alignment) follow

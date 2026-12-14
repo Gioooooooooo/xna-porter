@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert the Xbox 360 content of Charlie Murder for the PS3 port, and verify it.
+"""Convert the Xbox 360 content of an XNA game for the PS3 and PC builds, and verify it.
 
     python tools/convert_content.py --game <extracted package>/Content --out <dir>
         [--oracle <PC oracle dir>] [--verify] [--png] [--layout auto|linear|swizzle]
