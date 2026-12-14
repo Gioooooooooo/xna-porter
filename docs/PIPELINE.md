@@ -315,11 +315,13 @@ stage and its first error) goes to `corpus\corpus-status.json` and, with `--upda
 (or `--from-results` without running anything), to the game's `status` in `corpus.json`, which
 [API-COVERAGE.md](API-COVERAGE.md) shows; a status written by hand is kept. cil2c stops at the
 first API that the corlib or the XNA layer lacks, so a compile failure names one blocker at a
-time. On 2026-12-14 (commit `505dfae`): all 13 open-source games extract and scan; Game State
-Management and the 2D Particles sample compile, build and package for the PC (the particles
-program runs until its first `Content.Load`: the samples have no built content); the others
-stop at compile on `TitleContainer`, `XmlSerializer`, `DateTime + TimeSpan`, `DirectoryInfo`,
-`OperatingSystem`, `Texture2D.GetData<T>`, `ResourceManager`, `Object.Finalize` and `Model`.
+time. On 2026-12-14 (commit `6c17d93`): all 13 open-source games extract and scan; Game State
+Management, Blackjack, 2D Particles and Input Reporter compile, build and package for the PC
+(the samples have no built content, so the programs stop at their first `Content.Load`; Game
+State Management also builds, installs and starts in RPCS3 as `XNAP57966` with default
+settings); the others stop at compile on `TitleContainer`, `XmlSerializer`,
+`GamerPresenceMode`, the `RenderTarget2D` constructor, `Texture2D.GetData<T>`, `VertexBuffer`
+and `Model`.
 
 ## Replaced scripts
 

@@ -88,7 +88,7 @@ def blocker(line):
     m = re.search(r"cil2c: error: (\S+) IL_\w+ \w+: unresolved type (\S+)", line)
     if m:
         return "unresolved type %s (used in %s)" % (m.group(2), m.group(1))
-    m = re.search(r"cil2c: error: (\S+) IL_\w+ \w+: method (\S+?)\s.*not found", line)
+    m = re.search(r"cil2c: error: (\S+) IL_\w+ \w+: method (\S+?)\s", line)
     if m:
         return "missing method %s (used in %s)" % (m.group(2), m.group(1))
     return line[:160]
