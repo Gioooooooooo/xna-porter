@@ -10,6 +10,9 @@ using CilSurface;
 // use each API); the Markdown masks game-defined type names and contains only framework API names
 // and counts, so it is safe to commit.
 
+// cilsurface coverage --corpus <corpus.json> --lib <dll> ... : see Coverage.cs
+if (args.Length > 0 && args[0] == "coverage") return Coverage.Run(args);
+
 string? input = null, jsonOut = null, mdOut = null;
 for (int i = 0; i < args.Length; i++)
 {

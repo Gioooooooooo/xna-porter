@@ -1,0 +1,164 @@
+{
+  "// about": "Test corpus of XNA 4.0 games. See README.md. Assembly paths use {work} (the cm360-work folder) and {games} (<work>/xp-coverage/games); nothing listed here is stored in the repository.",
+  "sources": {
+    "XNAGameStudio": {
+      "url": "https://github.com/SimonDarksideJ/XNAGameStudio.git",
+      "branch": "archive",
+      "commit": "d1f023ea170fa758270d7aa9ddb26efd4f3bcf93",
+      "license": "Microsoft's XNA Game Studio 4.0 education samples, each under the Microsoft Permissive License (MS-PL, file in each sample folder); the archive repository itself is MIT"
+    }
+  },
+  "games": [
+    {
+      "id": "charlie-murder",
+      "title": "Charlie Murder",
+      "kind": "XBLA title (owned package)",
+      "license": "commercial, the user's own copy",
+      "source": "extracted with tools/extract_package.py",
+      "assemblies": [ "{work}/managed/game.exe" ],
+      "status": "boots to gameplay on the PC and in RPCS3 (docs/BOOT.md)"
+    },
+    {
+      "id": "platformer",
+      "title": "Platformer Starter Kit",
+      "kind": "2D game (XNA GS 4.0 starter kit), Xbox 360 project",
+      "license": "MS-PL",
+      "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Platformer_4_0",
+      "build": { "repo": "XNAGameStudio", "paths": [ "Samples/Platformer_4_0" ], "projects": [ "Samples/Platformer_4_0/Platformer/Platformer/Platformer (Xbox).csproj" ] },
+      "assemblies": [ "{games}/build/platformer/Platformer.exe" ],
+      "status": ""
+    },
+    {
+      "id": "gsm",
+      "title": "Game State Management",
+      "kind": "2D menus and screens sample, Xbox 360 project",
+      "license": "MS-PL",
+      "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/GSMSample_4_0_WIN_XBOX",
+      "build": { "repo": "XNAGameStudio", "paths": [ "Samples/GSMSample_4_0_WIN_XBOX" ], "projects": [ "Samples/GSMSample_4_0_WIN_XBOX/GameStateManagementSample/GameStateManagementSample (Xbox).csproj" ] },
+      "assemblies": [ "{games}/build/gsm/GameStateManagementSample.exe" ],
+      "status": ""
+    },
+    {
+      "id": "rpg",
+      "title": "Role-Playing Game Starter Kit",
+      "kind": "2D RPG (XNA GS 4.0 starter kit) with custom content readers, Xbox 360 project",
+      "license": "MS-PL",
+      "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/RolePlayingGame_4_0_Win_Xbox",
+      "build": {
+        "repo": "XNAGameStudio", "paths": [ "Samples/RolePlayingGame_4_0_Win_Xbox" ],
+        "projects": [
+          "Samples/RolePlayingGame_4_0_Win_Xbox/RolePlayingGame_4_0_Win_Xbox/RolePlayingGameData/RolePlayingGameDataXbox.csproj",
+          "Samples/RolePlayingGame_4_0_Win_Xbox/RolePlayingGame_4_0_Win_Xbox/RolePlayingGame/RolePlayingGameXbox.csproj"
+        ]
+      },
+      "assemblies": [ "{games}/build/rpg/RolePlayingGame.exe", "{games}/build/rpg/RolePlayingGameDataXbox.dll" ],
+      "status": ""
+    },
+    {
+      "id": "blackjack",
+      "title": "Card Game Starter Kit (Blackjack)",
+      "kind": "2D card game (XNA GS 4.0 starter kit), Xbox 360 project",
+      "license": "MS-PL",
+      "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/CardsStarterKit_4_0",
+      "build": {
+        "repo": "XNAGameStudio", "paths": [ "Samples/CardsStarterKit_4_0" ],
+        "projects": [ "Samples/CardsStarterKit_4_0/CardsFramework/CardsFramework(Xbox360).csproj", "Samples/CardsStarterKit_4_0/CardsGame/CardsGame/Blackjack(Xbox360).csproj" ]
+      },
+      "assemblies": [ "{games}/build/blackjack/Blackjack.exe", "{games}/build/blackjack/CardsFramework.dll" ],
+      "status": ""
+    },
+    {
+      "id": "netrumble",
+      "title": "Net Rumble",
+      "kind": "2D multiplayer shooter (System Link sample game), Xbox 360 project",
+      "license": "MS-PL",
+      "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/NetRumble_4_0",
+      "build": { "repo": "XNAGameStudio", "paths": [ "Samples/NetRumble_4_0" ], "projects": [ "Samples/NetRumble_4_0/NetRumble/NetRumbleXbox.csproj" ] },
+      "assemblies": [ "{games}/build/netrumble/NetRumble.exe" ],
+      "status": ""
+    },
+    {
+      "id": "spacewar",
+      "title": "Spacewar",
+      "kind": "2D/3D game (XNA's original starter kit, 4.0 port), Xbox 360 project",
+      "license": "MS-PL",
+      "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Spacewar_4_0",
+      "build": { "repo": "XNAGameStudio", "paths": [ "Samples/Spacewar_4_0" ], "projects": [ "Samples/Spacewar_4_0/SpaceWarXbox.csproj" ] },
+      "assemblies": [ "{games}/build/spacewar/SpaceWarXbox.exe" ],
+      "status": ""
+    },
+    {
+      "id": "particles",
+      "title": "2D Particles",
+      "kind": "2D sample, Xbox 360 project",
+      "license": "MS-PL",
+      "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/ParticleSample_4_0",
+      "build": { "repo": "XNAGameStudio", "paths": [ "Samples/ParticleSample_4_0" ], "projects": [ "Samples/ParticleSample_4_0/ParticleSample/ParticleSample (Xbox).csproj" ] },
+      "assemblies": [ "{games}/build/particles/ParticleSample.exe" ],
+      "status": ""
+    },
+    {
+      "id": "perpixel",
+      "title": "Per-Pixel Collision",
+      "kind": "2D sample (Texture2D.GetData), Xbox 360 project",
+      "license": "MS-PL",
+      "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/PerPixelCollisionSample_4_0",
+      "build": { "repo": "XNAGameStudio", "paths": [ "Samples/PerPixelCollisionSample_4_0" ], "projects": [ "Samples/PerPixelCollisionSample_4_0/PerPixelCollision/PerPixelCollision/PerPixelCollisionXbox.csproj" ] },
+      "assemblies": [ "{games}/build/perpixel/PerPixelCollision.exe" ],
+      "status": ""
+    },
+    {
+      "id": "inputreporter",
+      "title": "Input Reporter",
+      "kind": "GamePad/Keyboard input sample, Xbox 360 project",
+      "license": "MS-PL",
+      "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/InputReporter_4_0",
+      "build": { "repo": "XNAGameStudio", "paths": [ "Samples/InputReporter_4_0" ], "projects": [ "Samples/InputReporter_4_0/InputReporter/InputReporterXBox.csproj" ] },
+      "assemblies": [ "{games}/build/inputreporter/InputReporter.exe" ],
+      "status": ""
+    },
+    {
+      "id": "primitives3d",
+      "title": "3D Primitives",
+      "kind": "3D sample (BasicEffect, vertex/index buffers), Windows project",
+      "license": "MS-PL",
+      "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Primitives3DSample_4_0",
+      "build": { "repo": "XNAGameStudio", "paths": [ "Samples/Primitives3DSample_4_0" ], "projects": [ "Samples/Primitives3DSample_4_0/Primitives3D/Primitives3DWindows.csproj" ] },
+      "assemblies": [ "{games}/build/primitives3d/Primitives3D.exe" ],
+      "status": ""
+    },
+    {
+      "id": "chasecamera",
+      "title": "Chase Camera",
+      "kind": "3D sample (Model, BasicEffect), Windows project",
+      "license": "MS-PL",
+      "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/ChaseCamera_4_0",
+      "build": { "repo": "XNAGameStudio", "paths": [ "Samples/ChaseCamera_4_0" ], "projects": [ "Samples/ChaseCamera_4_0/ChaseCamera/ChaseCameraWindows.csproj" ] },
+      "assemblies": [ "{games}/build/chasecamera/ChaseCamera.exe" ],
+      "status": ""
+    },
+    {
+      "id": "skinning",
+      "title": "Skinned Model",
+      "kind": "3D sample (SkinnedEffect, custom content reader), Xbox 360 project",
+      "license": "MS-PL",
+      "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/SkinningSample_4_0",
+      "build": {
+        "repo": "XNAGameStudio", "paths": [ "Samples/SkinningSample_4_0" ],
+        "projects": [ "Samples/SkinningSample_4_0/SkinnedModel/SkinnedModelXbox.csproj", "Samples/SkinningSample_4_0/SkinningSample/SkinningSampleXbox.csproj" ]
+      },
+      "assemblies": [ "{games}/build/skinning/SkinningSample.exe", "{games}/build/skinning/SkinnedModel.dll" ],
+      "status": ""
+    },
+    {
+      "id": "bloom",
+      "title": "Bloom Postprocess",
+      "kind": "3D sample (render targets, custom effects), Xbox 360 project",
+      "license": "MS-PL",
+      "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/BloomSample_4_0",
+      "build": { "repo": "XNAGameStudio", "paths": [ "Samples/BloomSample_4_0" ], "projects": [ "Samples/BloomSample_4_0/BloomPostprocess/BloomPostprocessXbox.csproj" ] },
+      "assemblies": [ "{games}/build/bloom/BloomPostprocess.exe" ],
+      "status": ""
+    }
+  ]
+}

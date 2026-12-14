@@ -15,4 +15,9 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
+  <!-- coverage mode (Coverage.cs) binds references with cil2c's own type system -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\compiler\Cil2C\Cil2C.csproj" />
+  </ItemGroup>
+
 </Project>
