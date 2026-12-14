@@ -26,19 +26,22 @@ namespace Microsoft.Xna.Framework.Content
 
     public class ContentManager : IDisposable
     {
-        private const int KindTexture = 1, KindFont = 2, KindEffect = 3;
+        private const int KindTexture = 1, KindFont = 2, KindEffect = 3, KindSoundEffect = 4, KindSong = 5;
 
         static ContentManager()
         {
             AssetKind<Texture2D>.Kind = KindTexture;
             AssetKind<SpriteFont>.Kind = KindFont;
             AssetKind<Effect>.Kind = KindEffect;
+            AssetKind<Microsoft.Xna.Framework.Audio.SoundEffect>.Kind = KindSoundEffect;   // <asset>.cmsnd (docs/AUDIO.md)
+            AssetKind<Microsoft.Xna.Framework.Media.Song>.Kind = KindSong;                   // <asset>.cmsong
         }
 
         private readonly IServiceProvider serviceProvider;
         private string rootDirectory;
         private readonly Dictionary<string, object> loadedAssets = new Dictionary<string, object>();
         private readonly List<GraphicsResource> disposableAssets = new List<GraphicsResource>();
+        private readonly List<IDisposable> otherDisposables = new List<IDisposable>();   // SoundEffect, Song
 
         public ContentManager(IServiceProvider serviceProvider) : this(serviceProvider, "") { }
         public ContentManager(IServiceProvider serviceProvider, string rootDirectory)
@@ -82,11 +85,14 @@ namespace Microsoft.Xna.Framework.Content
                 case KindTexture: asset = LoadTexture(path); break;
                 case KindFont: asset = LoadFont(path); break;
                 case KindEffect: asset = LoadEffect(path, assetName); break;
+                case KindSoundEffect: asset = Microsoft.Xna.Framework.Audio.SoundEffect.FromConverted(path, assetName); break;
+                case KindSong: asset = Microsoft.Xna.Framework.Media.Song.FromConverted(path, assetName); break;
                 default: throw new ContentLoadException("Error loading \"" + assetName + "\": no reader for this asset type in the port's ContentManager.");
             }
             loadedAssets.Add(key, asset);
             GraphicsResource gr = asset as GraphicsResource;
             if (gr != null) disposableAssets.Add(gr);
+            else if (asset is IDisposable) otherDisposables.Add((IDisposable)asset);
             return (T)asset;
         }
 
@@ -94,6 +100,8 @@ namespace Microsoft.Xna.Framework.Content
         {
             for (int i = 0; i < disposableAssets.Count; i++) disposableAssets[i].Dispose();
             disposableAssets.Clear();
+            for (int i = 0; i < otherDisposables.Count; i++) otherDisposables[i].Dispose();
+            otherDisposables.Clear();
             loadedAssets.Clear();
         }
 

@@ -21,6 +21,45 @@ namespace Microsoft.Xna.Framework.Input
 
     public enum GamePadDeadZone { None = 0, IndependentAxes = 1, Circular = 2 }
 
+    public enum GamePadType
+    {
+        Unknown = 0, GamePad = 1, Wheel = 2, ArcadeStick = 3, FlightStick = 4, DancePad = 5, Guitar = 6,
+        AlternateGuitar = 7, DrumKit = 8, BigButtonPad = 768
+    }
+
+    /// <summary>A connected pad is reported as a standard Xbox 360 controller (the DualShock 3 is mapped to it).</summary>
+    public struct GamePadCapabilities
+    {
+        private bool connected;
+        internal GamePadCapabilities(bool connected) { this.connected = connected; }
+        public bool IsConnected { get { return connected; } }
+        public GamePadType GamePadType { get { return connected ? GamePadType.GamePad : GamePadType.Unknown; } }
+        public bool HasAButton { get { return connected; } }
+        public bool HasBButton { get { return connected; } }
+        public bool HasXButton { get { return connected; } }
+        public bool HasYButton { get { return connected; } }
+        public bool HasBackButton { get { return connected; } }
+        public bool HasStartButton { get { return connected; } }
+        public bool HasBigButton { get { return false; } }
+        public bool HasDPadUpButton { get { return connected; } }
+        public bool HasDPadDownButton { get { return connected; } }
+        public bool HasDPadLeftButton { get { return connected; } }
+        public bool HasDPadRightButton { get { return connected; } }
+        public bool HasLeftShoulderButton { get { return connected; } }
+        public bool HasRightShoulderButton { get { return connected; } }
+        public bool HasLeftStickButton { get { return connected; } }
+        public bool HasRightStickButton { get { return connected; } }
+        public bool HasLeftTrigger { get { return connected; } }
+        public bool HasRightTrigger { get { return connected; } }
+        public bool HasLeftXThumbStick { get { return connected; } }
+        public bool HasLeftYThumbStick { get { return connected; } }
+        public bool HasRightXThumbStick { get { return connected; } }
+        public bool HasRightYThumbStick { get { return connected; } }
+        public bool HasLeftVibrationMotor { get { return connected; } }
+        public bool HasRightVibrationMotor { get { return connected; } }
+        public bool HasVoiceSupport { get { return false; } }
+    }
+
     public struct GamePadButtons
     {
         internal Buttons buttons;
@@ -37,6 +76,10 @@ namespace Microsoft.Xna.Framework.Input
         public ButtonState LeftStick { get { return S(Buttons.LeftStick); } }
         public ButtonState RightStick { get { return S(Buttons.RightStick); } }
         public ButtonState BigButton { get { return S(Buttons.BigButton); } }
+        public override int GetHashCode() { return (int)buttons; }
+        public override bool Equals(object obj) { return obj is GamePadButtons && this == (GamePadButtons)obj; }
+        public static bool operator ==(GamePadButtons left, GamePadButtons right) { return left.buttons == right.buttons; }
+        public static bool operator !=(GamePadButtons left, GamePadButtons right) { return left.buttons != right.buttons; }
     }
 
     public struct GamePadDPad
@@ -48,6 +91,10 @@ namespace Microsoft.Xna.Framework.Input
         public ButtonState Down { get { return down; } }
         public ButtonState Left { get { return left; } }
         public ButtonState Right { get { return right; } }
+        public override int GetHashCode() { return (int)up | (int)down << 1 | (int)left << 2 | (int)right << 3; }
+        public override bool Equals(object obj) { return obj is GamePadDPad && this == (GamePadDPad)obj; }
+        public static bool operator ==(GamePadDPad a, GamePadDPad b) { return a.up == b.up && a.down == b.down && a.left == b.left && a.right == b.right; }
+        public static bool operator !=(GamePadDPad a, GamePadDPad b) { return !(a == b); }
     }
 
     public struct GamePadThumbSticks
@@ -56,6 +103,10 @@ namespace Microsoft.Xna.Framework.Input
         public GamePadThumbSticks(Vector2 leftThumbstick, Vector2 rightThumbstick) { left = leftThumbstick; right = rightThumbstick; }
         public Vector2 Left { get { return left; } }
         public Vector2 Right { get { return right; } }
+        public override int GetHashCode() { return left.GetHashCode() + right.GetHashCode(); }
+        public override bool Equals(object obj) { return obj is GamePadThumbSticks && this == (GamePadThumbSticks)obj; }
+        public static bool operator ==(GamePadThumbSticks a, GamePadThumbSticks b) { return a.left == b.left && a.right == b.right; }
+        public static bool operator !=(GamePadThumbSticks a, GamePadThumbSticks b) { return !(a == b); }
     }
 
     public struct GamePadTriggers
@@ -64,6 +115,10 @@ namespace Microsoft.Xna.Framework.Input
         public GamePadTriggers(float leftTrigger, float rightTrigger) { left = leftTrigger; right = rightTrigger; }
         public float Left { get { return left; } }
         public float Right { get { return right; } }
+        public override int GetHashCode() { return left.GetHashCode() + right.GetHashCode(); }
+        public override bool Equals(object obj) { return obj is GamePadTriggers && this == (GamePadTriggers)obj; }
+        public static bool operator ==(GamePadTriggers a, GamePadTriggers b) { return a.left == b.left && a.right == b.right; }
+        public static bool operator !=(GamePadTriggers a, GamePadTriggers b) { return !(a == b); }
     }
 
     public struct GamePadState
@@ -101,8 +156,29 @@ namespace Microsoft.Xna.Framework.Input
         public GamePadDPad DPad { get { return dpad; } }
         public GamePadThumbSticks ThumbSticks { get { return sticks; } }
         public GamePadTriggers Triggers { get { return triggers; } }
+        public GamePadState(Vector2 leftThumbStick, Vector2 rightThumbStick, float leftTrigger, float rightTrigger, params Buttons[] buttons)
+            : this(true, 0, Combine(buttons), leftThumbStick, rightThumbStick, leftTrigger, rightTrigger) { }
+        static Buttons Combine(Buttons[] buttons)
+        {
+            Buttons b = 0;
+            if (buttons != null) for (int i = 0; i < buttons.Length; i++) b |= buttons[i];
+            return b;
+        }
         public bool IsButtonDown(Buttons button) { return (buttons.buttons & button) == button; }
         public bool IsButtonUp(Buttons button) { return (buttons.buttons & button) != button; }
+        public override int GetHashCode() { return sticks.GetHashCode() ^ triggers.GetHashCode() ^ buttons.GetHashCode() ^ dpad.GetHashCode(); }
+        public override bool Equals(object obj) { return obj is GamePadState && this == (GamePadState)obj; }
+        public static bool operator ==(GamePadState left, GamePadState right)
+        {
+            return left.connected == right.connected && left.packet == right.packet && left.buttons == right.buttons &&
+                   left.dpad == right.dpad && left.sticks == right.sticks && left.triggers == right.triggers;
+        }
+        public static bool operator !=(GamePadState left, GamePadState right) { return !(left == right); }
+        public override string ToString()
+        {
+            if (!connected) return "{IsConnected:False}";
+            return "{IsConnected:True PacketNumber:" + packet.ToString() + "}";
+        }
     }
 
     public static class GamePad
@@ -148,6 +224,14 @@ namespace Microsoft.Xna.Framework.Input
             if (ry < 0f) buttons |= Buttons.RightThumbstickDown; else if (ry > 0f) buttons |= Buttons.RightThumbstickUp;
             packet++;
             return new GamePadState(true, packet, buttons, new Vector2(lx, ly), new Vector2(rx, ry), lt, rt);
+        }
+
+        public static GamePadCapabilities GetCapabilities(PlayerIndex playerIndex)
+        {
+            uint b;
+            float lx, ly, rx, ry, lt, rt;
+            bool connected = Native.PadGet((int)playerIndex, out b, out lx, out ly, out rx, out ry, out lt, out rt) != 0;
+            return new GamePadCapabilities(connected);
         }
 
         public static bool SetVibration(PlayerIndex playerIndex, float leftMotor, float rightMotor)

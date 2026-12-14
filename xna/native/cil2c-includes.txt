@@ -3,3 +3,4 @@
 # path of the build (xna/native, xna/native/rsx, xna/native/audio). Read by tools/xnaport.py.
 xna_native.h
 cmaudio.h
+xna_input.h

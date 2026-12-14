@@ -16,6 +16,21 @@ namespace Microsoft.Xna.Framework.Audio
     public enum SoundState { Playing = 0, Paused = 1, Stopped = 2 }
     public enum AudioChannels { Mono = 1, Stereo = 2 }
 
+    // Never thrown here (without a device the mixer runs silent), but games catch them.
+    public sealed class NoAudioHardwareException : Exception
+    {
+        public NoAudioHardwareException() : base("Audio hardware is not available.") { }
+        public NoAudioHardwareException(string message) : base(message) { }
+        public NoAudioHardwareException(string message, Exception inner) : base(message, inner) { }
+    }
+
+    public sealed class InstancePlayLimitException : Exception
+    {
+        public InstancePlayLimitException() : base("The maximum number of sound instances is playing.") { }
+        public InstancePlayLimitException(string message) : base(message) { }
+        public InstancePlayLimitException(string message, Exception inner) : base(message, inner) { }
+    }
+
     public class AudioListener
     {
         public AudioListener() { Forward = new Vector3(0f, 0f, -1f); Up = new Vector3(0f, 1f, 0f); }

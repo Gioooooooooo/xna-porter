@@ -274,7 +274,7 @@ namespace Microsoft.Xna.Framework.Graphics
         }
     }
 
-    public class GraphicsDevice : IDisposable
+    public partial class GraphicsDevice : IDisposable
     {
         internal static GraphicsDevice Instance;
         private readonly TextureCollection textures = new TextureCollection();
@@ -287,6 +287,8 @@ namespace Microsoft.Xna.Framework.Graphics
         {
             bbWidth = backBufferWidth;
             bbHeight = backBufferHeight;
+            presentation.BackBufferWidth = backBufferWidth;
+            presentation.BackBufferHeight = backBufferHeight;
             Instance = this;
             BlendState = BlendState.Opaque;
             for (int i = 0; i < 4; i++) samplers[i] = SamplerState.LinearWrap;
