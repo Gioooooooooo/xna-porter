@@ -12,7 +12,7 @@ reference by name + signature (base types included) to a member that has a body,
 whose virtual is missing compiles, but is never called). *Bodies* compiles every non-generic
 game method to C on its own. Game-defined types are shown as `<game type>`.
 
-Libraries: `Cil2C.Xna.dll` (122 public types, 906 public/protected methods and fields), `Cil2C.Corlib.dll` (186 public types, 1,118 public/protected methods and fields).
+Libraries: `Cil2C.Xna.dll` (130 public types, 1,507 public/protected methods and fields), `Cil2C.Corlib.dll` (200 public types, 1,239 public/protected methods and fields).
 
 ## Corpus
 
@@ -20,22 +20,22 @@ Libraries: `Cil2C.Xna.dll` (122 public types, 906 public/protected methods and f
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | **charlie-murder** Charlie Murder | XBLA title (owned package) | commercial, the user's own copy (extracted with tools/extract_package.py) | 94 / 94 | 307 / 307 | 16,315 / 16,315 | 5 / 5 | 310 / 310 | 100.0 % | boots to gameplay on the PC and in RPCS3 (docs/BOOT.md) |
 | **platformer** Platformer Starter Kit | 2D game (XNA GS 4.0 starter kit), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Platformer_4_0)) | 24 / 38 | 69 / 82 | 239 / 264 | 3 / 3 | 65 / 68 | 84.3 % |  |
-| **gsm** Game State Management | 2D menus and screens sample, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/GSMSample_4_0_WIN_XBOX)) | 24 / 32 | 59 / 72 | 165 / 194 | 2 / 2 | 57 / 61 | 55.5 % |  |
-| **rpg** Role-Playing Game Starter Kit | 2D RPG (XNA GS 4.0 starter kit) with custom content readers, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/RolePlayingGame_4_0_Win_Xbox)) | 37 / 46 | 121 / 142 | 3,112 / 3,309 | 6 / 7 | 185 / 217 | 80.7 % |  |
-| **blackjack** Card Game Starter Kit (Blackjack) | 2D card game (XNA GS 4.0 starter kit), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/CardsStarterKit_4_0)) | 28 / 43 | 89 / 128 | 668 / 776 | 2 / 3 | 125 / 165 | 56.8 % |  |
-| **netrumble** Net Rumble | 2D multiplayer shooter (System Link sample game), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/NetRumble_4_0)) | 73 / 89 | 190 / 254 | 1,183 / 1,304 | 2 / 2 | 152 / 166 | 73.4 % |  |
-| **spacewar** Spacewar | 2D/3D game (XNA's original starter kit, 4.0 port), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Spacewar_4_0)) | 47 / 74 | 140 / 214 | 1,027 / 1,314 | 8 / 8 | 58 / 72 | 71.3 % |  |
+| **gsm** Game State Management | 2D menus and screens sample, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/GSMSample_4_0_WIN_XBOX)) | 24 / 32 | 61 / 72 | 167 / 194 | 2 / 2 | 58 / 61 | 55.5 % |  |
+| **rpg** Role-Playing Game Starter Kit | 2D RPG (XNA GS 4.0 starter kit) with custom content readers, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/RolePlayingGame_4_0_Win_Xbox)) | 37 / 46 | 126 / 142 | 3,120 / 3,309 | 6 / 7 | 189 / 217 | 81.2 % |  |
+| **blackjack** Card Game Starter Kit (Blackjack) | 2D card game (XNA GS 4.0 starter kit), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/CardsStarterKit_4_0)) | 28 / 43 | 90 / 128 | 669 / 776 | 2 / 3 | 126 / 165 | 56.8 % |  |
+| **netrumble** Net Rumble | 2D multiplayer shooter (System Link sample game), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/NetRumble_4_0)) | 73 / 89 | 207 / 254 | 1,206 / 1,304 | 2 / 2 | 153 / 166 | 73.9 % |  |
+| **spacewar** Spacewar | 2D/3D game (XNA's original starter kit, 4.0 port), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Spacewar_4_0)) | 47 / 74 | 148 / 214 | 1,047 / 1,314 | 8 / 8 | 58 / 72 | 74.1 % |  |
 | **particles** 2D Particles | 2D sample, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/ParticleSample_4_0)) | 24 / 31 | 44 / 56 | 81 / 96 | 3 / 3 | 28 / 28 | 50.0 % |  |
 | **perpixel** Per-Pixel Collision | 2D sample (Texture2D.GetData), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/PerPixelCollisionSample_4_0)) | 18 / 22 | 42 / 47 | 95 / 105 | 4 / 4 | 26 / 26 | 71.4 % |  |
 | **inputreporter** Input Reporter | GamePad/Keyboard input sample, Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/InputReporter_4_0)) | 19 / 24 | 54 / 81 | 250 / 280 | 4 / 4 | 33 / 34 | 91.5 % |  |
-| **primitives3d** 3D Primitives | 3D sample (BasicEffect, vertex/index buffers), Windows project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Primitives3DSample_4_0)) | 28 / 43 | 68 / 98 | 301 / 336 | 3 / 3 | 39 / 41 | 60.5 % |  |
-| **chasecamera** Chase Camera | 3D sample (Model, BasicEffect), Windows project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/ChaseCamera_4_0)) | 25 / 40 | 65 / 98 | 134 / 196 | 4 / 4 | 18 / 19 | 77.4 % |  |
-| **skinning** Skinned Model | 3D sample (SkinnedEffect, custom content reader), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/SkinningSample_4_0)) | 19 / 30 | 35 / 56 | 48 / 79 | 3 / 3 | 32 / 32 | 88.1 % |  |
-| **bloom** Bloom Postprocess | 3D sample (render targets, custom effects), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/BloomSample_4_0)) | 38 / 52 | 59 / 96 | 121 / 178 | 3 / 3 | 21 / 22 | 17.4 % |  |
+| **primitives3d** 3D Primitives | 3D sample (BasicEffect, vertex/index buffers), Windows project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Primitives3DSample_4_0)) | 28 / 43 | 73 / 98 | 310 / 336 | 3 / 3 | 39 / 41 | 74.4 % |  |
+| **chasecamera** Chase Camera | 3D sample (Model, BasicEffect), Windows project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/ChaseCamera_4_0)) | 25 / 40 | 73 / 98 | 148 / 196 | 4 / 4 | 18 / 19 | 81.1 % |  |
+| **skinning** Skinned Model | 3D sample (SkinnedEffect, custom content reader), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/SkinningSample_4_0)) | 19 / 30 | 37 / 56 | 50 / 79 | 3 / 3 | 32 / 32 | 88.1 % |  |
+| **bloom** Bloom Postprocess | 3D sample (render targets, custom effects), Xbox 360 project | MS-PL ([source](https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/BloomSample_4_0)) | 38 / 52 | 60 / 96 | 122 / 178 | 3 / 3 | 21 / 22 | 17.4 % |  |
 
 ## Missing XNA types and members, by number of games
 
-65 types and 231 members are referenced by at least one game and not bound.
+65 types and 192 members are referenced by at least one game and not bound.
 Members of a missing type are listed too. Ordered by the number of games that need them, then IL sites.
 
 | Type or member | Games | IL sites | Used by |
@@ -49,7 +49,6 @@ Members of a missing type are listed too. Ordered by the number of games that ne
 | type `Microsoft.Xna.Framework.DrawableGameComponent` | 6 | 0 | gsm, rpg, blackjack, netrumble, particles, bloom |
 | `void Microsoft.Xna.Framework.DrawableGameComponent::.ctor(Microsoft.Xna.Framework.Game)` | 6 | 11 | gsm, rpg, blackjack, netrumble, particles, bloom |
 | `Microsoft.Xna.Framework.Graphics.GraphicsDevice Microsoft.Xna.Framework.DrawableGameComponent::get_GraphicsDevice()` | 5 | 61 | gsm, rpg, blackjack, netrumble, bloom |
-| `static Microsoft.Xna.Framework.Matrix Microsoft.Xna.Framework.Matrix::CreateRotationY(float)` | 5 | 5 | spacewar, primitives3d, chasecamera, skinning, bloom |
 | type `Microsoft.Xna.Framework.GameWindow` | 4 | 0 | platformer, blackjack, spacewar, perpixel |
 | type `Microsoft.Xna.Framework.Graphics.BasicEffect` | 4 | 0 | spacewar, primitives3d, chasecamera, bloom |
 | type `Microsoft.Xna.Framework.Graphics.Model` | 4 | 0 | spacewar, chasecamera, skinning, bloom |
@@ -87,7 +86,6 @@ Members of a missing type are listed too. Ordered by the number of games that ne
 | `int Microsoft.Xna.Framework.Graphics.PresentationParameters::get_BackBufferHeight()` | 3 | 6 | netrumble, spacewar, bloom |
 | `int Microsoft.Xna.Framework.Graphics.PresentationParameters::get_BackBufferWidth()` | 3 | 6 | netrumble, spacewar, bloom |
 | `Microsoft.Xna.Framework.Graphics.PresentationParameters Microsoft.Xna.Framework.Graphics.GraphicsDevice::get_PresentationParameters()` | 3 | 5 | netrumble, spacewar, bloom |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_Green()` | 3 | 5 | gsm, rpg, primitives3d |
 | `void Microsoft.Xna.Framework.DrawableGameComponent::Draw(Microsoft.Xna.Framework.GameTime)` | 3 | 5 | blackjack, netrumble, particles |
 | `int Microsoft.Xna.Framework.Graphics.PresentationParameters::get_MultiSampleCount()` | 3 | 3 | netrumble, spacewar, bloom |
 | `static Microsoft.Xna.Framework.Input.KeyboardState Microsoft.Xna.Framework.Input.Keyboard::GetState(Microsoft.Xna.Framework.PlayerIndex)` | 3 | 3 | gsm, blackjack, netrumble |
@@ -111,12 +109,10 @@ Members of a missing type are listed too. Ordered by the number of games that ne
 | type `Microsoft.Xna.Framework.Input.Touch.GestureType` | 2 | 0 | gsm, particles |
 | type `Microsoft.Xna.Framework.Input.Touch.TouchCollection` | 2 | 0 | platformer, gsm |
 | `Microsoft.Xna.Framework.Graphics.GraphicsDevice Microsoft.Xna.Framework.Graphics.IGraphicsDeviceService::get_GraphicsDevice()` | 2 | 31 | netrumble, spacewar |
-| `static Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::Multiply(Microsoft.Xna.Framework.Vector2, float)` | 2 | 9 | rpg, netrumble |
 | `void Microsoft.Xna.Framework.Graphics.VertexBuffer::.ctor(Microsoft.Xna.Framework.Graphics.GraphicsDevice, System.Type, int, Microsoft.Xna.Framework.Graphics.BufferUsage)` | 2 | 7 | spacewar, primitives3d |
 | `bool Microsoft.Xna.Framework.Audio.SoundEffect::Play()` | 2 | 6 | platformer, netrumble |
 | `void Microsoft.Xna.Framework.Graphics.GraphicsDevice::SetVertexBuffer(Microsoft.Xna.Framework.Graphics.VertexBuffer)` | 2 | 6 | spacewar, primitives3d |
 | `void Microsoft.Xna.Framework.Graphics.VertexBuffer::SetData<1>(!!0[])` | 2 | 6 | spacewar, primitives3d |
-| `static Microsoft.Xna.Framework.Vector3 Microsoft.Xna.Framework.Vector3::TransformNormal(Microsoft.Xna.Framework.Vector3, Microsoft.Xna.Framework.Matrix)` | 2 | 5 | primitives3d, chasecamera |
 | `static void Microsoft.Xna.Framework.Input.Touch.TouchPanel::set_EnabledGestures(Microsoft.Xna.Framework.Input.Touch.GestureType)` | 2 | 5 | gsm, particles |
 | `void Microsoft.Xna.Framework.DrawableGameComponent::set_DrawOrder(int)` | 2 | 5 | blackjack, particles |
 | `bool Microsoft.Xna.Framework.DrawableGameComponent::get_Visible()` | 2 | 4 | blackjack, bloom |
@@ -138,10 +134,8 @@ Members of a missing type are listed too. Ordered by the number of games that ne
 | `int Microsoft.Xna.Framework.Graphics.DisplayMode::get_Height()` | 2 | 2 | blackjack, spacewar |
 | `int Microsoft.Xna.Framework.Graphics.DisplayMode::get_Width()` | 2 | 2 | blackjack, spacewar |
 | `int Microsoft.Xna.Framework.Graphics.ModelBone::get_Index()` | 2 | 2 | chasecamera, bloom |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_DarkRed()` | 2 | 2 | gsm, rpg |
 | `static Microsoft.Xna.Framework.Input.Touch.GestureSample Microsoft.Xna.Framework.Input.Touch.TouchPanel::ReadGesture()` | 2 | 2 | gsm, particles |
 | `static Microsoft.Xna.Framework.Input.Touch.TouchCollection Microsoft.Xna.Framework.Input.Touch.TouchPanel::GetState()` | 2 | 2 | platformer, gsm |
-| `static Microsoft.Xna.Framework.Matrix Microsoft.Xna.Framework.Matrix::CreateRotationX(float)` | 2 | 2 | spacewar, skinning |
 | `static bool Microsoft.Xna.Framework.Input.Touch.TouchPanel::get_IsGestureAvailable()` | 2 | 2 | gsm, particles |
 | `static void Microsoft.Xna.Framework.Media.MediaPlayer::set_IsRepeating(bool)` | 2 | 2 | platformer, blackjack |
 | `void Microsoft.Xna.Framework.Audio.SoundEffectInstance::Dispose()` | 2 | 2 | blackjack, netrumble |
@@ -194,17 +188,13 @@ Members of a missing type are listed too. Ordered by the number of games that ne
 | `string Microsoft.Xna.Framework.Content.ContentReader::get_AssetName()` | 1 | 10 | rpg |
 | `void Microsoft.Xna.Framework.Graphics.EffectParameter::SetValue(Microsoft.Xna.Framework.Vector4)` | 1 | 10 | spacewar |
 | `void Microsoft.Xna.Framework.Graphics.EffectParameter::SetValue(Microsoft.Xna.Framework.Matrix)` | 1 | 8 | spacewar |
-| `static Microsoft.Xna.Framework.Vector3 Microsoft.Xna.Framework.Vector3::Multiply(Microsoft.Xna.Framework.Vector3, float)` | 1 | 7 | spacewar |
 | `Microsoft.Xna.Framework.Graphics.EffectTechnique Microsoft.Xna.Framework.Graphics.EffectTechniqueCollection::get_Item(int)` | 1 | 6 | spacewar |
 | `Microsoft.Xna.Framework.Graphics.EffectTechniqueCollection Microsoft.Xna.Framework.Graphics.Effect::get_Techniques()` | 1 | 6 | spacewar |
 | `Microsoft.Xna.Framework.Vector3 Microsoft.Xna.Framework.Graphics.VertexPositionColor::Position` | 1 | 6 | spacewar |
 | `void Microsoft.Xna.Framework.GamerServices.GamerPresence::set_PresenceMode(Microsoft.Xna.Framework.GamerServices.GamerPresenceMode)` | 1 | 6 | netrumble |
-| `static Microsoft.Xna.Framework.Vector3 Microsoft.Xna.Framework.Vector3::get_Down()` | 1 | 5 | primitives3d |
-| `static Microsoft.Xna.Framework.Vector4 Microsoft.Xna.Framework.Vector4::Transform(Microsoft.Xna.Framework.Vector3, Microsoft.Xna.Framework.Matrix)` | 1 | 5 | spacewar |
 | `Microsoft.Xna.Framework.Graphics.DirectionalLight Microsoft.Xna.Framework.Graphics.BasicEffect::get_DirectionalLight0()` | 1 | 4 | spacewar |
 | `Microsoft.Xna.Framework.Graphics.DirectionalLight Microsoft.Xna.Framework.Graphics.BasicEffect::get_DirectionalLight1()` | 1 | 4 | spacewar |
 | `void Microsoft.Xna.Framework.Graphics.GraphicsDevice::DrawPrimitives(Microsoft.Xna.Framework.Graphics.PrimitiveType, int, int)` | 1 | 4 | spacewar |
-| `static Microsoft.Xna.Framework.Vector4 Microsoft.Xna.Framework.Vector4::Transform(Microsoft.Xna.Framework.Vector4, Microsoft.Xna.Framework.Matrix)` | 1 | 3 | spacewar |
 | `void Microsoft.Xna.Framework.Graphics.BasicEffect::set_TextureEnabled(bool)` | 1 | 3 | spacewar |
 | `Microsoft.Xna.Framework.Audio.SoundState Microsoft.Xna.Framework.Audio.SoundEffectInstance::get_State()` | 1 | 2 | blackjack |
 | `Microsoft.Xna.Framework.Graphics.DisplayMode Microsoft.Xna.Framework.Graphics.GraphicsAdapter::get_CurrentDisplayMode()` | 1 | 2 | spacewar |
@@ -225,9 +215,6 @@ Members of a missing type are listed too. Ordered by the number of games that ne
 | `void Microsoft.Xna.Framework.Graphics.DirectionalLight::set_SpecularColor(Microsoft.Xna.Framework.Vector3)` | 1 | 2 | spacewar |
 | `void Microsoft.Xna.Framework.Graphics.Texture2D::GetData<1>(!!0[])` | 1 | 2 | perpixel |
 | `void Microsoft.Xna.Framework.Graphics.VertexElement::.ctor(int, Microsoft.Xna.Framework.Graphics.VertexElementFormat, Microsoft.Xna.Framework.Graphics.VertexElementUsage, int)` | 1 | 2 | primitives3d |
-| `void Microsoft.Xna.Framework.Matrix::set_Forward(Microsoft.Xna.Framework.Vector3)` | 1 | 2 | chasecamera |
-| `void Microsoft.Xna.Framework.Matrix::set_Right(Microsoft.Xna.Framework.Vector3)` | 1 | 2 | chasecamera |
-| `void Microsoft.Xna.Framework.Matrix::set_Up(Microsoft.Xna.Framework.Vector3)` | 1 | 2 | chasecamera |
 | `Microsoft.Xna.Framework.DisplayOrientation Microsoft.Xna.Framework.GameWindow::get_CurrentOrientation()` | 1 | 1 | platformer |
 | `Microsoft.Xna.Framework.Graphics.GraphicsAdapter Microsoft.Xna.Framework.Graphics.GraphicsDevice::get_Adapter()` | 1 | 1 | spacewar |
 | `Microsoft.Xna.Framework.Graphics.IndexBuffer Microsoft.Xna.Framework.Graphics.ModelMeshPart::get_IndexBuffer()` | 1 | 1 | spacewar |
@@ -275,32 +262,7 @@ Members of a missing type are listed too. Ordered by the number of games that ne
 | `int Microsoft.Xna.Framework.Graphics.ModelMeshPart::get_StartIndex()` | 1 | 1 | spacewar |
 | `int Microsoft.Xna.Framework.Graphics.ModelMeshPart::get_VertexOffset()` | 1 | 1 | spacewar |
 | `object Microsoft.Xna.Framework.Graphics.Model::get_Tag()` | 1 | 1 | skinning |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_Aqua()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_Azure()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_Beige()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_DarkGray()` | 1 | 1 | rpg |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_ForestGreen()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_Fuchsia()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_Gold()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_Lavender()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_LightGray()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_LightPink()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_LightSeaGreen()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_Orange()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_OrangeRed()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_Plum()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_Salmon()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_Tan()` | 1 | 1 | netrumble |
-| `static Microsoft.Xna.Framework.Color Microsoft.Xna.Framework.Color::get_YellowGreen()` | 1 | 1 | netrumble |
 | `static Microsoft.Xna.Framework.Input.GamePadCapabilities Microsoft.Xna.Framework.Input.GamePad::GetCapabilities(Microsoft.Xna.Framework.PlayerIndex)` | 1 | 1 | inputreporter |
-| `static Microsoft.Xna.Framework.Matrix Microsoft.Xna.Framework.Matrix::CreateFromAxisAngle(Microsoft.Xna.Framework.Vector3, float)` | 1 | 1 | chasecamera |
-| `static Microsoft.Xna.Framework.Matrix Microsoft.Xna.Framework.Matrix::CreateFromYawPitchRoll(float, float, float)` | 1 | 1 | primitives3d |
-| `static Microsoft.Xna.Framework.Matrix Microsoft.Xna.Framework.Matrix::CreateScale(Microsoft.Xna.Framework.Vector3)` | 1 | 1 | spacewar |
-| `static Microsoft.Xna.Framework.Matrix Microsoft.Xna.Framework.Matrix::Invert(Microsoft.Xna.Framework.Matrix)` | 1 | 1 | spacewar |
-| `static Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::Clamp(Microsoft.Xna.Framework.Vector2, Microsoft.Xna.Framework.Vector2, Microsoft.Xna.Framework.Vector2)` | 1 | 1 | blackjack |
-| `static Microsoft.Xna.Framework.Vector2 Microsoft.Xna.Framework.Vector2::Multiply(Microsoft.Xna.Framework.Vector2, Microsoft.Xna.Framework.Vector2)` | 1 | 1 | rpg |
-| `static Microsoft.Xna.Framework.Vector3 Microsoft.Xna.Framework.Vector3::get_Right()` | 1 | 1 | chasecamera |
-| `static Microsoft.Xna.Framework.Vector4 Microsoft.Xna.Framework.Vector4::Lerp(Microsoft.Xna.Framework.Vector4, Microsoft.Xna.Framework.Vector4, float)` | 1 | 1 | spacewar |
 | `static System.IAsyncResult Microsoft.Xna.Framework.Net.NetworkSession::BeginCreate(Microsoft.Xna.Framework.Net.NetworkSessionType, int, int, System.AsyncCallback, object)` | 1 | 1 | netrumble |
 | `static System.IAsyncResult Microsoft.Xna.Framework.Net.NetworkSession::BeginJoinInvited(int, System.AsyncCallback, object)` | 1 | 1 | netrumble |
 | `static System.IO.Stream Microsoft.Xna.Framework.TitleContainer::OpenStream(string)` | 1 | 1 | platformer |
@@ -332,7 +294,6 @@ Members of a missing type are listed too. Ordered by the number of games that ne
 | `void Microsoft.Xna.Framework.Graphics.Texture2D::SetData<1>(!!0[])` | 1 | 1 | netrumble |
 | `void Microsoft.Xna.Framework.Graphics.VertexDeclaration::.ctor(Microsoft.Xna.Framework.Graphics.VertexElement[])` | 1 | 1 | primitives3d |
 | `void Microsoft.Xna.Framework.GraphicsDeviceManager::set_SupportedOrientations(Microsoft.Xna.Framework.DisplayOrientation)` | 1 | 1 | chasecamera |
-| `void Microsoft.Xna.Framework.Matrix::set_Translation(Microsoft.Xna.Framework.Vector3)` | 1 | 1 | chasecamera |
 | `void Microsoft.Xna.Framework.Net.NetworkSession::set_AllowHostMigration(bool)` | 1 | 1 | netrumble |
 | `Microsoft.Xna.Framework.Graphics.VertexDeclaration Microsoft.Xna.Framework.Graphics.IVertexType::get_VertexDeclaration()` | 1 | 0 | primitives3d |
 | `void Microsoft.Xna.Framework.Content.ContentSerializerIgnoreAttribute::.ctor()` | 1 | 0 | rpg |
@@ -350,8 +311,8 @@ Per referenced XNA type: how many games use its members, how many distinct membe
 
 | Type | Games | Members used | Bound | IL sites |
 | --- | ---: | ---: | ---: | ---: |
-| `Microsoft.Xna.Framework.Vector2` | 14 | 26 | 23 | 9,081 |
-| `Microsoft.Xna.Framework.Color` | 14 | 46 | 27 | 1,321 |
+| `Microsoft.Xna.Framework.Vector2` | 14 | 26 | 26 | 9,081 |
+| `Microsoft.Xna.Framework.Color` | 14 | 46 | 46 | 1,321 |
 | `Microsoft.Xna.Framework.Content.ContentManager` | 14 | 7 | 7 | 421 |
 | `Microsoft.Xna.Framework.Game` | 14 | 20 | 18 | 421 |
 | `Microsoft.Xna.Framework.Input.GamePadState` | 14 | 8 | 8 | 364 |
@@ -367,11 +328,11 @@ Per referenced XNA type: how many games use its members, how many distinct membe
 | `Microsoft.Xna.Framework.Rectangle` | 10 | 16 | 16 | 1,023 |
 | `Microsoft.Xna.Framework.Input.GamePadThumbSticks` | 10 | 2 | 2 | 78 |
 | `Microsoft.Xna.Framework.MathHelper` | 10 | 5 | 5 | 38 |
-| `Microsoft.Xna.Framework.Vector3` | 8 | 28 | 24 | 6,818 |
+| `Microsoft.Xna.Framework.Vector3` | 8 | 28 | 28 | 6,818 |
 | `Microsoft.Xna.Framework.Graphics.Texture2D` | 8 | 6 | 3 | 204 |
 | `Microsoft.Xna.Framework.Graphics.BlendState` | 8 | 11 | 11 | 43 |
 | `Microsoft.Xna.Framework.Graphics.SpriteFont` | 7 | 3 | 3 | 167 |
-| `Microsoft.Xna.Framework.Matrix` | 7 | 17 | 7 | 82 |
+| `Microsoft.Xna.Framework.Matrix` | 7 | 17 | 17 | 82 |
 | `Microsoft.Xna.Framework.Input.GamePadTriggers` | 7 | 2 | 2 | 41 |
 | `Microsoft.Xna.Framework.GameComponent` | 6 | 8 | 7 | 141 |
 | `Microsoft.Xna.Framework.DrawableGameComponent` | 6 | 9 | 0 | 135 |
@@ -394,7 +355,7 @@ Per referenced XNA type: how many games use its members, how many distinct membe
 | `Microsoft.Xna.Framework.GameWindow` | 4 | 3 | 0 | 5 |
 | `Microsoft.Xna.Framework.Graphics.ModelEffectCollection` | 4 | 1 | 0 | 5 |
 | `Microsoft.Xna.Framework.GamerServices.GamerServicesComponent` | 4 | 1 | 1 | 4 |
-| `Microsoft.Xna.Framework.Vector4` | 3 | 10 | 7 | 105 |
+| `Microsoft.Xna.Framework.Vector4` | 3 | 10 | 10 | 105 |
 | `Microsoft.Xna.Framework.Audio.Cue` | 3 | 12 | 12 | 78 |
 | `Microsoft.Xna.Framework.Input.MouseState` | 3 | 3 | 0 | 26 |
 | `Microsoft.Xna.Framework.Audio.AudioEngine` | 3 | 5 | 5 | 22 |
@@ -481,11 +442,10 @@ Per referenced XNA type: how many games use its members, how many distinct membe
 
 ## Missing core library (BCL) types and members
 
-For the corlib (`bcl/corlib`): 14 types and 55 members referenced by the corpus are not bound.
+For the corlib (`bcl/corlib`): 13 types and 51 members referenced by the corpus are not bound.
 
 | Type or member | Assembly | Games | IL sites | Used by |
 | --- | --- | ---: | ---: | --- |
-| `System.Type System.Object::GetType()` | mscorlib | 4 | 6 | gsm, rpg, blackjack, netrumble |
 | type `System.Xml.Serialization.XmlSerializer` | System.Xml | 3 | 0 | rpg, netrumble, spacewar |
 | `void System.Xml.Serialization.XmlSerializer::.ctor(System.Type)` | System.Xml | 3 | 23 | rpg, netrumble, spacewar |
 | `object System.Xml.Serialization.XmlSerializer::Deserialize(System.IO.Stream)` | System.Xml | 3 | 3 | rpg, netrumble, spacewar |
@@ -503,7 +463,6 @@ For the corlib (`bcl/corlib`): 14 types and 55 members referenced by the corpus 
 | type `System.IO.TextReader` | mscorlib | 1 | 0 | platformer |
 | type `System.OperatingSystem` | mscorlib | 1 | 0 | spacewar |
 | type `System.PlatformID` | mscorlib | 1 | 0 | spacewar |
-| type `System.Threading.WaitHandle` | mscorlib | 1 | 0 | rpg |
 | type `System.Xml.XmlReader` | System.Xml | 1 | 0 | rpg |
 | type `System.Xml.XmlWriter` | System.Xml | 1 | 0 | rpg |
 | `object System.Xml.Serialization.XmlSerializer::Deserialize(System.Xml.XmlReader)` | System.Xml | 1 | 9 | rpg |
@@ -522,14 +481,12 @@ For the corlib (`bcl/corlib`): 14 types and 55 members referenced by the corpus 
 | `System.Threading.WaitHandle System.IAsyncResult::get_AsyncWaitHandle()` | mscorlib | 1 | 2 | rpg |
 | `bool System.IO.IsolatedStorage.IsolatedStorageFile::DirectoryExists(string)` | mscorlib | 1 | 2 | blackjack |
 | `static System.IO.IsolatedStorage.IsolatedStorageFile System.IO.IsolatedStorage.IsolatedStorageFile::GetUserStoreForApplication()` | mscorlib | 1 | 2 | blackjack |
-| `static bool System.Type::op_Equality(System.Type, System.Type)` | mscorlib | 1 | 2 | rpg |
 | `string System.IO.TextReader::ReadLine()` | mscorlib | 1 | 2 | platformer |
 | `void System.Collections.Generic.Queue'1::.ctor(System.Collections.Generic.IEnumerable'1)` | System | 1 | 2 | netrumble |
 | `System.DateTime System.DateTime::AddMilliseconds(double)` | mscorlib | 1 | 1 | blackjack |
 | `System.IO.FileInfo[] System.IO.DirectoryInfo::GetFiles(string)` | mscorlib | 1 | 1 | netrumble |
 | `System.PlatformID System.OperatingSystem::get_Platform()` | mscorlib | 1 | 1 | spacewar |
 | `bool System.IO.IsolatedStorage.IsolatedStorageFile::FileExists(string)` | mscorlib | 1 | 1 | blackjack |
-| `bool System.Threading.WaitHandle::WaitOne()` | mscorlib | 1 | 1 | rpg |
 | `int System.Enum::CompareTo(object)` | mscorlib | 1 | 1 | rpg |
 | `object System.IAsyncResult::get_AsyncState()` | mscorlib | 1 | 1 | rpg |
 | `static System.OperatingSystem System.Environment::get_OSVersion()` | mscorlib | 1 | 1 | spacewar |
@@ -552,7 +509,6 @@ For the corlib (`bcl/corlib`): 14 types and 55 members referenced by the corpus 
 | `void System.IO.IsolatedStorage.IsolatedStorageFile::DeleteFile(string)` | mscorlib | 1 | 1 | blackjack |
 | `void System.IO.StreamReader::.ctor(System.IO.Stream)` | mscorlib | 1 | 1 | platformer |
 | `void System.Resources.ResourceManager::.ctor(string, System.Reflection.Assembly)` | mscorlib | 1 | 1 | inputreporter |
-| `void System.Threading.WaitHandle::Close()` | mscorlib | 1 | 1 | rpg |
 | `void System.TimeSpan::.ctor(int, int, int, int, int)` | mscorlib | 1 | 1 | spacewar |
 
 ## Method bodies cil2c cannot compile
@@ -564,15 +520,15 @@ Each game's non-generic methods compiled to C one by one (callees not followed);
 | charlie-murder | 5,609 | 0 | 0 |  |
 | platformer | 86 | 16 | 0 |  |
 | gsm | 66 | 53 | 0 |  |
-| rpg | 1,024 | 245 | 68 |  |
+| rpg | 1,030 | 239 | 68 |  |
 | blackjack | 271 | 206 | 2 |  |
-| netrumble | 340 | 123 | 3 |  |
-| spacewar | 204 | 82 | 0 |  |
+| netrumble | 342 | 121 | 3 |  |
+| spacewar | 212 | 74 | 0 |  |
 | particles | 22 | 22 | 0 |  |
 | perpixel | 5 | 2 | 0 |  |
 | inputreporter | 54 | 5 | 0 |  |
-| primitives3d | 26 | 17 | 0 |  |
-| chasecamera | 41 | 12 | 0 |  |
+| primitives3d | 32 | 11 | 0 |  |
+| chasecamera | 43 | 10 | 0 |  |
 | skinning | 37 | 5 | 0 |  |
 | bloom | 4 | 19 | 0 |  |
 
