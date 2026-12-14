@@ -276,6 +276,49 @@ void cmgfx_program_set_float(cmgfx_program *p, int32_t param, float v);
    (texel x vertex colour). */
 void cmgfx_set_program(cmgfx_program *p);
 
+/* ---- 3D drawing (BasicEffect and friends) ----------------------------------------- */
+/* One draw of the XNA layer's 3D path (GraphicsDevice.Draw[Indexed|User]Primitives with a
+   BasicEffect-style effect applied). Matrices are XNA's (row vectors, row-major M11..M44).
+   Vertex attributes are given as byte offsets into the vertex data (-1 = absent): position
+   (2-4 floats), normal (3 floats), colour (XNA Color: R,G,B,A bytes), texture coordinate
+   (2 floats). primitive is XNA's PrimitiveType (0 TriangleList, 1 TriangleStrip, 2 LineList,
+   3 LineStrip). Indices are 16 or 32-bit; without indices, start_vertex is the first vertex
+   drawn. The PC backend draws through the fixed-function pipeline; the RSX backend does not
+   draw 3D yet (it logs the first call). */
+typedef struct cmgfx_light3d {
+    int32_t enabled;
+    float direction[3], diffuse[3], specular[3];
+} cmgfx_light3d;
+
+typedef struct cmgfx_effect3d {
+    float world[16], view[16], projection[16];
+    float diffuse[3], emissive[3], specular[3], ambient[3];
+    float specular_power, alpha;
+    int32_t lighting, vertex_color;
+    cmgfx_light3d lights[3];
+    cmgfx_texture *texture;          /* NULL: untextured */
+} cmgfx_effect3d;
+
+typedef struct cmgfx_draw3d_desc {
+    int32_t primitive, primitive_count;
+    const void *vertices;            /* first vertex (the base vertex applied) */
+    int32_t stride, position_size;
+    int32_t position_offset, normal_offset, color_offset, texcoord_offset;
+    const void *indices;             /* NULL: non-indexed */
+    int32_t index_size, start_index, start_vertex;
+    int32_t cull_mode;               /* XNA CullMode: 0 None, 1 CullClockwiseFace, 2 CullCounterClockwiseFace */
+    int32_t wireframe;
+    int32_t depth_enable, depth_write, depth_func;   /* depth_func: XNA CompareFunction */
+    cmgfx_effect3d effect;
+} cmgfx_draw3d_desc;
+
+void cmgfx_draw3d(const cmgfx_draw3d_desc *d);
+
+/* Copies level 0 of a texture to out as 0xAARRGGBB words (Texture2D.GetData). The PC
+   backend reads any texture; the RSX backend returns CMGFX_ERR_STATE for now (render
+   targets are read with cmgfx_read_pixels). */
+int cmgfx_texture_read(cmgfx_texture *tex, uint32_t *out);
+
 #ifdef __cplusplus
 }
 #endif

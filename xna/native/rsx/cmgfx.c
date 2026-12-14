@@ -815,3 +815,20 @@ int cmgfx_init_default(uint32_t backbuffer_width, uint32_t backbuffer_height, ui
     c.vsync = vsync;
     return cmgfx_init(&c);
 }
+
+/* ---- 3D drawing: not on the RSX yet ---------------------------------------------------- */
+void cmgfx_draw3d(const cmgfx_draw3d_desc *d)
+{
+    static int logged;
+    (void)d;
+    if (!logged) {
+        logged = 1;
+        CMGFX_LOG("cmgfx_draw3d: 3D drawing is not implemented on the RSX yet (draws are skipped)\n");
+    }
+}
+
+int cmgfx_texture_read(cmgfx_texture *tex, uint32_t *out)
+{
+    (void)tex; (void)out;
+    return CMGFX_ERR_STATE;
+}

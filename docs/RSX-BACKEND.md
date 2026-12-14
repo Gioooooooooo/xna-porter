@@ -323,3 +323,7 @@ emulator numbers, not hardware numbers.
   checked against the PC build of the game.
 * The command buffer wrap drains the RSX completely once per 1 MB of commands (a stall of up to
   one frame's work); a two-half scheme would avoid it.
+* 3D: `cmgfx_draw3d` (the XNA layer's `BasicEffect`/`SkinnedEffect` draws, `cmgfx.h`) is drawn
+  only by the PC backend, through OpenGL's fixed-function pipeline. On the RSX it logs once and
+  skips the draw: it needs vertex programs for the BasicEffect lighting model, vertex arrays from
+  the declaration's offsets, index buffers and depth state.

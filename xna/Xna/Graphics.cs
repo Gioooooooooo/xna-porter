@@ -67,6 +67,7 @@ namespace Microsoft.Xna.Framework.Graphics
     public class Texture2D : Texture
     {
         private readonly int width, height;
+        private uint[] pixels;      // the data of a texture made with SetData (packed XNA colours)
 
         internal Texture2D(IntPtr handle, int width, int height)
         {
@@ -75,15 +76,113 @@ namespace Microsoft.Xna.Framework.Graphics
             this.height = height;
         }
 
+        /// <summary>A texture filled with SetData. Only SurfaceFormat.Color data is supported.</summary>
+        public Texture2D(GraphicsDevice graphicsDevice, int width, int height)
+            : this(graphicsDevice, width, height, false, SurfaceFormat.Color) { }
+        public Texture2D(GraphicsDevice graphicsDevice, int width, int height, bool mipMap, SurfaceFormat format)
+        {
+            if (graphicsDevice == null) throw new ArgumentNullException("graphicsDevice", "The GraphicsDevice must not be null when creating new resources.");
+            if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(width <= 0 ? "width" : "height");
+            this.width = width;
+            this.height = height;
+            pixels = new uint[width * height];
+            Upload();
+        }
+
         public int Width { get { return width; } }
         public int Height { get { return height; } }
         public Rectangle Bounds { get { return new Rectangle(0, 0, width, height); } }
+
+        void Upload()
+        {
+            int err;
+            IntPtr h = NativeGraphics3D.CreateColorTexture(width, height, pixels, out err);
+            if (h == IntPtr.Zero) throw new OutOfMemoryException("Texture2D " + width.ToString() + "x" + height.ToString() + " failed (" + err.ToString() + ")");
+            if (handle != IntPtr.Zero) Native.DestroyTexture(handle);
+            handle = h;
+        }
+
+        /// <summary>The texels as packed colours: the SetData copy, or read back from the backend.</summary>
+        uint[] Texels()
+        {
+            if (pixels != null) return pixels;
+            uint[] p = new uint[width * height];
+            if (handle == IntPtr.Zero || NativeGraphics3D.ReadColorTexture(handle, p) != 0)
+                Native.Log("xna: Texture2D.GetData: this backend cannot read the texture back (zeros returned)");
+            return p;
+        }
+
+        public void SetData<T>(T[] data) where T : struct { SetData(0, null, data, 0, data == null ? 0 : data.Length); }
+        public void SetData<T>(T[] data, int startIndex, int elementCount) where T : struct { SetData(0, null, data, startIndex, elementCount); }
+        public void SetData<T>(int level, Rectangle? rect, T[] data, int startIndex, int elementCount) where T : struct
+        {
+            if (data == null) throw new ArgumentNullException("data");
+            if (level != 0) return;
+            uint[] src = (object)data as uint[];
+            Color[] colors = (object)data as Color[];
+            if (src == null && colors == null) throw new NotSupportedException("Texture2D.SetData supports Color and uint data only.");
+            if (pixels == null) pixels = Texels();
+            Rectangle r = rect.HasValue ? rect.GetValueOrDefault() : new Rectangle(0, 0, width, height);
+            int n = 0;
+            for (int y = r.Y; y < r.Y + r.Height && n < elementCount; y++)
+                for (int x = r.X; x < r.X + r.Width && n < elementCount; x++, n++)
+                    pixels[y * width + x] = src != null ? src[startIndex + n] : colors[startIndex + n].PackedValue;
+            Upload();
+        }
+
+        public void GetData<T>(T[] data) where T : struct { GetData(0, null, data, 0, data == null ? 0 : data.Length); }
+        public void GetData<T>(T[] data, int startIndex, int elementCount) where T : struct { GetData(0, null, data, startIndex, elementCount); }
+        public void GetData<T>(int level, Rectangle? rect, T[] data, int startIndex, int elementCount) where T : struct
+        {
+            if (data == null) throw new ArgumentNullException("data");
+            uint[] dst = (object)data as uint[];
+            Color[] colors = (object)data as Color[];
+            if (dst == null && colors == null) throw new NotSupportedException("Texture2D.GetData supports Color and uint data only.");
+            uint[] p = Texels();
+            Rectangle r = rect.HasValue ? rect.GetValueOrDefault() : new Rectangle(0, 0, width, height);
+            int n = 0;
+            for (int y = r.Y; y < r.Y + r.Height && n < elementCount; y++)
+                for (int x = r.X; x < r.X + r.Width && n < elementCount; x++, n++)
+                {
+                    uint v = p[y * width + x];
+                    if (dst != null) dst[startIndex + n] = v;
+                    else { Color c = new Color(); c.PackedValue = v; colors[startIndex + n] = c; }
+                }
+        }
+    }
+
+    /// <summary>Cube textures cannot be created or drawn yet; the type exists for games that keep
+    /// references to one.</summary>
+    public class TextureCube : Texture
+    {
+        private readonly int size;
+        public TextureCube(GraphicsDevice graphicsDevice, int size, bool mipMap, SurfaceFormat format) { this.size = size; }
+        public int Size { get { return size; } }
     }
 
     public class RenderTarget2D : Texture2D
     {
+        private readonly DepthFormat depthFormat;
+        private readonly int multiSampleCount;
+        private readonly RenderTargetUsage usage;
+
         public RenderTarget2D(GraphicsDevice graphicsDevice, int width, int height)
             : base(CreateTarget(width, height), width, height) { }
+        /// <summary>Every render target has a depth/stencil buffer on the PC backend; formats other than
+        /// Color, multisampling and PreserveContents are recorded but not applied.</summary>
+        public RenderTarget2D(GraphicsDevice graphicsDevice, int width, int height, bool mipMap, SurfaceFormat preferredFormat, DepthFormat preferredDepthFormat)
+            : this(graphicsDevice, width, height, mipMap, preferredFormat, preferredDepthFormat, 0, RenderTargetUsage.DiscardContents) { }
+        public RenderTarget2D(GraphicsDevice graphicsDevice, int width, int height, bool mipMap, SurfaceFormat preferredFormat,
+                              DepthFormat preferredDepthFormat, int preferredMultiSampleCount, RenderTargetUsage usage)
+            : base(CreateTarget(width, height), width, height)
+        {
+            depthFormat = preferredDepthFormat;
+            multiSampleCount = preferredMultiSampleCount;
+            this.usage = usage;
+        }
+        public DepthFormat DepthStencilFormat { get { return depthFormat; } }
+        public int MultiSampleCount { get { return multiSampleCount; } }
+        public bool IsContentLost { get { return false; } }
 
         static IntPtr CreateTarget(int width, int height)
         {
@@ -93,7 +192,7 @@ namespace Microsoft.Xna.Framework.Graphics
             return h;
         }
 
-        public RenderTargetUsage RenderTargetUsage { get { return RenderTargetUsage.DiscardContents; } }
+        public RenderTargetUsage RenderTargetUsage { get { return usage; } }
     }
 
     public class BlendState : GraphicsResource
@@ -291,6 +390,8 @@ namespace Microsoft.Xna.Framework.Graphics
             presentation.BackBufferHeight = backBufferHeight;
             Instance = this;
             BlendState = BlendState.Opaque;
+            DepthStencilState = DepthStencilState.Default;
+            RasterizerState = RasterizerState.CullCounterClockwise;
             for (int i = 0; i < 4; i++) samplers[i] = SamplerState.LinearWrap;
         }
 
@@ -329,140 +430,6 @@ namespace Microsoft.Xna.Framework.Graphics
         public void Dispose() { }
     }
 
-    // ------------------------------------------------------------------------------ effects
-
-    public sealed class EffectParameter
-    {
-        private readonly Effect effect;
-        private readonly string name;
-        private int index = -2;
-        private float value;
-
-        internal EffectParameter(Effect effect, string name) { this.effect = effect; this.name = name; }
-        public string Name { get { return name; } }
-
-        public void SetValue(float value)
-        {
-            this.value = value;
-            IntPtr p = effect.program;
-            if (p == IntPtr.Zero) return;
-            List<int> consts = effect.ConstantsOf(name, 0);
-            if (consts != null)
-            {
-                // a scalar lives in .x of its Xenos float4 register
-                for (int i = 0; i < consts.Count; i++) Native.ProgramSetVector(p, consts[i], value, 0f, 0f, 0f);
-                return;
-            }
-            if (index == -2) index = Native.ProgramFindParam(p, name);
-            if (index >= 0) Native.ProgramSetFloat(p, index, value);
-        }
-        public float GetValueSingle() { return value; }
-    }
-
-    public sealed class EffectParameterCollection
-    {
-        private readonly Effect effect;
-        private readonly Dictionary<string, EffectParameter> parameters = new Dictionary<string, EffectParameter>();
-        internal EffectParameterCollection(Effect effect) { this.effect = effect; }
-        public int Count { get { return parameters.Count; } }
-        public EffectParameter this[string name]
-        {
-            get
-            {
-                EffectParameter p;
-                if (!parameters.TryGetValue(name, out p))
-                {
-                    p = new EffectParameter(effect, name);
-                    parameters.Add(name, p);
-                }
-                return p;
-            }
-        }
-    }
-
-    public sealed class EffectPass
-    {
-        private readonly Effect effect;
-        internal EffectPass(Effect effect) { this.effect = effect; }
-        public string Name { get { return "P0"; } }
-        public void Apply() { Native.SetProgram(effect.program); }
-    }
-
-    public sealed class EffectPassCollection
-    {
-        private readonly EffectPass pass;
-        internal EffectPassCollection(EffectPass pass) { this.pass = pass; }
-        public int Count { get { return 1; } }
-        public EffectPass this[int index] { get { return pass; } }
-        public EffectPass this[string name] { get { return pass; } }
-    }
-
-    public sealed class EffectTechnique
-    {
-        private readonly EffectPassCollection passes;
-        internal EffectTechnique(Effect effect) { passes = new EffectPassCollection(new EffectPass(effect)); }
-        public EffectPassCollection Passes { get { return passes; } }
-    }
-
-    /// <summary>A translated pixel shader. Without a translated program for the current
-    /// backend (program == 0) sprites drawn with the effect use the default sprite shader.</summary>
-    public class Effect : GraphicsResource
-    {
-        internal IntPtr program;
-        private readonly EffectParameterCollection parameters;
-        private readonly EffectTechnique technique;
-
-        // parameter name + element -> native constant handles of the translated program
-        private readonly Dictionary<string, List<int>> constants = new Dictionary<string, List<int>>();
-
-        internal Effect(IntPtr program, string name)
-        {
-            this.program = program;
-            Name = name;
-            parameters = new EffectParameterCollection(this);
-            technique = new EffectTechnique(this);
-        }
-
-        internal List<int> ConstantsOf(string parameter, int element)
-        {
-            List<int> l;
-            return constants.TryGetValue(parameter + "#" + element.ToString(), out l) ? l : null;
-        }
-
-        /// <summary>Reads a tools/build_effects.py ".params" description: "map &lt;param&gt; &lt;element&gt;
-        /// &lt;constant&gt;" lines bind effect parameters to program constants, "default &lt;constant&gt; x y z w"
-        /// lines give the effect file's initial values.</summary>
-        internal void ApplyParameterMap(string text)
-        {
-            if (program == IntPtr.Zero) return;
-            string[] lines = text.Split(new char[] { '\n' });
-            for (int i = 0; i < lines.Length; i++)
-            {
-                string line = lines[i].Trim();
-                if (line.Length == 0 || line[0] == '#') continue;
-                string[] t = line.Split(new char[] { ' ' });
-                if (t[0] == "map" && t.Length >= 4)
-                {
-                    int handle = Native.ProgramFindParam(program, t[3]);
-                    if (handle < 0) continue;
-                    string key = t[1] + "#" + t[2];
-                    List<int> l;
-                    if (!constants.TryGetValue(key, out l)) { l = new List<int>(); constants.Add(key, l); }
-                    l.Add(handle);
-                }
-                else if (t[0] == "default" && t.Length >= 6)
-                {
-                    int handle = Native.ProgramFindParam(program, t[1]);
-                    if (handle < 0) continue;
-                    Native.ProgramSetVector(program, handle, float.Parse(t[2]), float.Parse(t[3]), float.Parse(t[4]), float.Parse(t[5]));
-                }
-            }
-        }
-
-        public EffectParameterCollection Parameters { get { return parameters; } }
-        public EffectTechnique CurrentTechnique { get { return technique; } set { } }
-    }
-
     // ------------------------------------------------------------------------------ sprites
 
     public class SpriteBatch : GraphicsResource
@@ -492,6 +459,8 @@ namespace Microsoft.Xna.Framework.Graphics
             this.effect = effect;
             device.BlendState = blendState ?? BlendState.AlphaBlend;
             device.SamplerStates[0] = samplerState ?? SamplerState.LinearClamp;
+            device.DepthStencilState = depthStencilState ?? DepthStencilState.None;
+            device.RasterizerState = rasterizerState ?? RasterizerState.CullCounterClockwise;
             Native.SetProgram(effect != null ? effect.program : IntPtr.Zero);
             if (transformMatrix == Matrix.Identity) Native.SpriteBegin(null);
             else

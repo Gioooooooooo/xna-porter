@@ -88,12 +88,30 @@ typedef char GLchar;
     X(void, glUniform4fv, (GLint, GLsizei, const GLfloat *)) \
     X(void, glUniform1fv, (GLint, GLsizei, const GLfloat *)) \
     X(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *)) \
-    X(void, glEnableVertexAttribArray, (GLuint))
+    X(void, glEnableVertexAttribArray, (GLuint)) \
+    X(void, glDisableVertexAttribArray, (GLuint)) \
+    X(void, glGenRenderbuffers, (GLsizei, GLuint *)) \
+    X(void, glDeleteRenderbuffers, (GLsizei, const GLuint *)) \
+    X(void, glBindRenderbuffer, (GLenum, GLuint)) \
+    X(void, glRenderbufferStorage, (GLenum, GLenum, GLsizei, GLsizei)) \
+    X(void, glFramebufferRenderbuffer, (GLenum, GLenum, GLenum, GLuint))
 
 #define DECL(ret, name, args) typedef ret (APIENTRY *PFN_##name) args; static PFN_##name p_##name;
 GLFUNCS(DECL)
 #undef DECL
 typedef BOOL (WINAPI *PFN_wglSwapIntervalEXT)(int);
+
+#ifndef GL_RENDERBUFFER
+#define GL_RENDERBUFFER 0x8D41
+#endif
+#ifndef GL_DEPTH24_STENCIL8
+#define GL_DEPTH24_STENCIL8 0x88F0
+#endif
+#ifndef GL_DEPTH_STENCIL_ATTACHMENT
+#define GL_DEPTH_STENCIL_ATTACHMENT 0x821A
+#endif
+struct cmgfx_texture;
+static void attach_depth(struct cmgfx_texture *t);
 
 static void (*log_fn)(const char *text);
 void cmgfx_set_log(void (*fn)(const char *text)) { log_fn = fn; }
@@ -124,6 +142,7 @@ struct cmgfx_texture {
     uint32_t magic;
     uint32_t width, height, levels, gcm_format, bytes;
     GLuint id, fbo;
+    GLuint depth_rb;         /* depth/stencil renderbuffer of a render target (3D drawing) */
     int is_rt;
     int in_main;             /* bookkeeping only: where the RSX backend would have put it */
 };
@@ -214,6 +233,7 @@ static void ensure_fbo(cmgfx_texture *t)
     p_glGenFramebuffers(1, &t->fbo);
     p_glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
     p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t->id, 0);
+        attach_depth(t);
     GLenum st = p_glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if (st != GL_FRAMEBUFFER_COMPLETE)
         LOG("framebuffer %ux%u incomplete (0x%x)\n", t->width, t->height, st);
@@ -610,6 +630,7 @@ static cmgfx_texture *rt_new(uint32_t w, uint32_t h, int *err)
         p_glGenFramebuffers(1, &t->fbo);
         p_glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
         p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t->id, 0);
+        attach_depth(t);
         GLenum st = p_glCheckFramebufferStatus(GL_FRAMEBUFFER);
         if (st != GL_FRAMEBUFFER_COMPLETE) {
             LOG("framebuffer %ux%u incomplete (0x%x)\n", w, h, st);
@@ -670,6 +691,8 @@ void cmgfx_texture_destroy(cmgfx_texture *t)
             G.textures[i] = NULL;
     if (t->fbo)
         p_glDeleteFramebuffers(1, &t->fbo);
+    if (t->depth_rb)
+        p_glDeleteRenderbuffers(1, &t->depth_rb);
     glDeleteTextures(1, &t->id);
     G.stats.textures_alive--;
     if (t->in_main) {
@@ -926,16 +949,201 @@ static void unpack(uint32_t p, float c[4])
 
 void cmgfx_clear(uint32_t options, uint32_t color, float depth, uint32_t stencil)
 {
-    (void)depth; (void)stencil;   /* RenderTarget2D(gd, w, h) has no depth; the game draws 2D only */
-    if (!G.initialized || !(options & CMGFX_CLEAR_TARGET))
+    /* every render target has a depth/stencil buffer here (attach_depth) */
+    GLbitfield bits = 0;
+    if (!G.initialized || !(options & (CMGFX_CLEAR_TARGET | CMGFX_CLEAR_DEPTH | CMGFX_CLEAR_STENCIL)))
         return;
     if (G.batch_active)
         flush();
-    float c[4];
-    unpack(color, c);
-    glClearColor(c[0], c[1], c[2], c[3]);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glClear(GL_COLOR_BUFFER_BIT);
+    if (options & CMGFX_CLEAR_TARGET) {
+        float c[4];
+        unpack(color, c);
+        glClearColor(c[0], c[1], c[2], c[3]);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        bits |= GL_COLOR_BUFFER_BIT;
+    }
+    if (options & CMGFX_CLEAR_DEPTH) {
+        glClearDepth(depth);
+        glDepthMask(GL_TRUE);
+        bits |= GL_DEPTH_BUFFER_BIT;
+    }
+    if (options & CMGFX_CLEAR_STENCIL) {
+        glClearStencil((GLint)stencil);
+        glStencilMask(0xFFFFFFFFu);
+        bits |= GL_STENCIL_BUFFER_BIT;
+    }
+    glClear(bits);
+}
+
+/* ---- 3D drawing (cmgfx_draw3d) ---------------------------------------------------------
+   BasicEffect-style drawing on the fixed-function pipeline of the compatibility context:
+   client-side vertex arrays, GL lighting for the three directional lights, GL_MODULATE
+   texturing. XNA's matrices are row-vector, row-major: loaded as they are, GL reads them as
+   the transposed column-major matrices, which is the same transform. Render targets keep
+   image row 0 at GL y = 0, so clip space is flipped in y (which also mirrors the winding) and
+   XNA's [0, 1] clip depth is mapped to GL's [-1, 1]. */
+
+static void attach_depth(struct cmgfx_texture *t)
+{
+    if (!t->depth_rb) {
+        p_glGenRenderbuffers(1, &t->depth_rb);
+        p_glBindRenderbuffer(GL_RENDERBUFFER, t->depth_rb);
+        p_glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, (GLsizei)t->width, (GLsizei)t->height);
+        p_glBindRenderbuffer(GL_RENDERBUFFER, 0);
+    }
+    p_glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, t->depth_rb);
+}
+
+static GLenum gl_compare(int32_t f)
+{
+    switch (f) {   /* XNA CompareFunction */
+    case 0: return GL_ALWAYS;  case 1: return GL_NEVER;   case 2: return GL_LESS;    case 3: return GL_LEQUAL;
+    case 4: return GL_EQUAL;   case 5: return GL_GEQUAL;  case 6: return GL_GREATER; default: return GL_NOTEQUAL;
+    }
+}
+
+void cmgfx_draw3d(const cmgfx_draw3d_desc *d)
+{
+    static const GLenum modes[4] = { GL_TRIANGLES, GL_TRIANGLE_STRIP, GL_LINES, GL_LINE_STRIP };
+    static const float fix[16] = { 1, 0, 0, 0,  0, -1, 0, 0,  0, 0, 2, 0,  0, 0, -1, 1 };
+    float black[4] = { 0, 0, 0, 1 };
+    const cmgfx_effect3d *e;
+    const uint8_t *v;
+    int n;
+    if (!G.initialized || !d || !d->vertices || d->primitive_count <= 0 || d->primitive < 0 || d->primitive > 3)
+        return;
+    if (G.batch_active)
+        flush();
+    n = d->primitive == 0 ? d->primitive_count * 3 : d->primitive == 1 ? d->primitive_count + 2 :
+        d->primitive == 2 ? d->primitive_count * 2 : d->primitive_count + 1;
+    e = &d->effect;
+
+    p_glUseProgram(0);
+    p_glDisableVertexAttribArray(ATTR_POS);
+    p_glDisableVertexAttribArray(ATTR_TEX);
+    p_glDisableVertexAttribArray(ATTR_COLOR);
+    glDisable(GL_SCISSOR_TEST);
+
+    /* transforms: GL clip = fix * projection * view * world (column vectors) */
+    glMatrixMode(GL_PROJECTION);
+    glLoadMatrixf(fix);
+    glMultMatrixf(e->projection);
+    glMatrixMode(GL_TEXTURE);
+    glLoadIdentity();
+    glMatrixMode(GL_MODELVIEW);
+    glLoadMatrixf(e->view);
+
+    /* lighting: XNA gives light directions in world space, so the lights are set under the view matrix */
+    if (e->lighting) {
+        float amb[4] = { e->ambient[0], e->ambient[1], e->ambient[2], 1 };
+        float dif[4] = { e->diffuse[0], e->diffuse[1], e->diffuse[2], e->alpha };
+        float emi[4] = { e->emissive[0], e->emissive[1], e->emissive[2], 1 };
+        float spe[4] = { e->specular[0], e->specular[1], e->specular[2], 1 };
+        float shin = e->specular_power < 0 ? 0 : e->specular_power > 128 ? 128 : e->specular_power;
+        int i;
+        glEnable(GL_LIGHTING);
+        glEnable(GL_NORMALIZE);
+        glLightModelfv(GL_LIGHT_MODEL_AMBIENT, amb);
+        glLightModeli(GL_LIGHT_MODEL_LOCAL_VIEWER, GL_TRUE);
+        for (i = 0; i < 3; i++) {
+            GLenum L = GL_LIGHT0 + i;
+            float pos[4], ld[4], ls[4];
+            if (!e->lights[i].enabled) { glDisable(L); continue; }
+            pos[0] = -e->lights[i].direction[0]; pos[1] = -e->lights[i].direction[1];
+            pos[2] = -e->lights[i].direction[2]; pos[3] = 0;
+            ld[0] = e->lights[i].diffuse[0]; ld[1] = e->lights[i].diffuse[1]; ld[2] = e->lights[i].diffuse[2]; ld[3] = 1;
+            ls[0] = e->lights[i].specular[0]; ls[1] = e->lights[i].specular[1]; ls[2] = e->lights[i].specular[2]; ls[3] = 1;
+            glEnable(L);
+            glLightfv(L, GL_POSITION, pos);
+            glLightfv(L, GL_AMBIENT, black);
+            glLightfv(L, GL_DIFFUSE, ld);
+            glLightfv(L, GL_SPECULAR, ls);
+        }
+        glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, dif);
+        glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, dif);
+        glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, emi);
+        glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, spe);
+        glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, shin);
+        if (e->vertex_color && d->color_offset >= 0) {
+            glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
+            glEnable(GL_COLOR_MATERIAL);
+        }
+    } else {
+        glDisable(GL_LIGHTING);
+        glColor4f(e->diffuse[0] + e->emissive[0], e->diffuse[1] + e->emissive[1],
+                  e->diffuse[2] + e->emissive[2], e->alpha);
+    }
+    glMultMatrixf(e->world);
+
+    /* texture unit 0 */
+    p_glActiveTexture(GL_TEXTURE0);
+    if (e->texture && tex_valid(e->texture)) {
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, e->texture->id);
+        glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    } else {
+        glDisable(GL_TEXTURE_2D);
+    }
+
+    /* rasterizer and depth state */
+    if (d->cull_mode == 0) {
+        glDisable(GL_CULL_FACE);
+    } else {
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_BACK);
+        /* XNA culls the faces wound as named on screen; the y flip mirrors the winding */
+        glFrontFace(d->cull_mode == 2 ? GL_CCW : GL_CW);
+    }
+    glPolygonMode(GL_FRONT_AND_BACK, d->wireframe ? GL_LINE : GL_FILL);
+    if (d->depth_enable) {
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(gl_compare(d->depth_func));
+    } else {
+        glDisable(GL_DEPTH_TEST);
+    }
+    glDepthMask(d->depth_write ? GL_TRUE : GL_FALSE);
+
+    /* vertices */
+    v = (const uint8_t *)d->vertices;
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glVertexPointer(d->position_size, GL_FLOAT, d->stride, v + d->position_offset);
+    if (d->normal_offset >= 0 && e->lighting) {
+        glEnableClientState(GL_NORMAL_ARRAY);
+        glNormalPointer(GL_FLOAT, d->stride, v + d->normal_offset);
+    } else {
+        glNormal3f(0, 0, 1);
+    }
+    if (d->color_offset >= 0 && e->vertex_color) {
+        glEnableClientState(GL_COLOR_ARRAY);
+        glColorPointer(4, GL_UNSIGNED_BYTE, d->stride, v + d->color_offset);
+    }
+    if (d->texcoord_offset >= 0 && e->texture) {
+        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        glTexCoordPointer(2, GL_FLOAT, d->stride, v + d->texcoord_offset);
+    }
+    if (d->indices)
+        glDrawElements(modes[d->primitive], n, d->index_size == 4 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT,
+                       (const uint8_t *)d->indices + (size_t)d->start_index * (size_t)d->index_size);
+    else
+        glDrawArrays(modes[d->primitive], d->start_vertex, n);
+    G.stats.draw_calls++;
+
+    /* back to the state the sprite path expects */
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_NORMAL_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDisable(GL_COLOR_MATERIAL);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    glColor4f(1, 1, 1, 1);
+    glEnable(GL_SCISSOR_TEST);
+    if (G.textures[0])
+        glBindTexture(GL_TEXTURE_2D, G.textures[0]->id);
 }
 
 /* ---- blend / sampler / texture state -------------------------------------------------- */
@@ -1353,4 +1561,26 @@ int cmgfx_init_default(uint32_t backbuffer_width, uint32_t backbuffer_height, ui
     c.backbuffer_height = backbuffer_height;
     c.vsync = vsync;
     return cmgfx_init(&c);
+}
+int cmgfx_texture_read(cmgfx_texture *tex, uint32_t *out)
+{
+    uint32_t n, i;
+    uint8_t *tmp;
+    if (!G.initialized || !tex_valid(tex) || !out)
+        return CMGFX_ERR_ARG;
+    if (GetCurrentThreadId() != G.main_tid)
+        return CMGFX_ERR_STATE;
+    n = tex->width * tex->height;
+    tmp = (uint8_t *)malloc((size_t)n * 4);
+    if (!tmp)
+        return CMGFX_ERR_NOMEM;
+    glBindTexture(GL_TEXTURE_2D, tex->id);
+    glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, tmp);
+    for (i = 0; i < n; i++)
+        out[i] = ((uint32_t)tmp[i * 4 + 3] << 24) | ((uint32_t)tmp[i * 4] << 16) |
+                 ((uint32_t)tmp[i * 4 + 1] << 8) | tmp[i * 4 + 2];
+    free(tmp);
+    if (G.textures[0])
+        glBindTexture(GL_TEXTURE_2D, G.textures[0]->id);
+    return CMGFX_OK;
 }

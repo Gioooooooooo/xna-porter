@@ -4,3 +4,4 @@
 xna_native.h
 cmaudio.h
 xna_input.h
+xna_graphics3d.h
