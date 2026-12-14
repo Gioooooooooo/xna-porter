@@ -13,7 +13,12 @@
  *   - external fragment programs are GLSL 1.20 fragment shaders instead of RSX .fpo images:
  *     varyings v_tex (vec2) and v_color (vec4); sampler units from "//!unit <name> <n>"
  *     lines (a sampler named tex0 defaults to unit 0); float uniforms set by name.
- * Single-threaded, like the RSX backend. Only the calling thread may use it.
+ * Drawing is single-threaded (the thread that called cmgfx_init). Other threads (games load
+ * content on their own threads) may create and destroy textures, render targets and programs:
+ * they get one of a pool of contexts that share objects with the main context (see
+ * worker_enter); their calls are serialized and end with glFinish so the main context sees
+ * complete objects. Framebuffer objects are not shared, so a render target made on another
+ * thread gets its FBO on the main thread when it is first used (ensure_fbo).
  */
 #define WIN32_LEAN_AND_MEAN
 #ifndef _CRT_SECURE_NO_WARNINGS
@@ -167,7 +172,52 @@ static struct {
     float aniso_max;
     cmgfx_stats stats;
     uint32_t local_limit;    /* cmgfx_set_local_limit (bookkeeping on the PC) */
+    DWORD main_tid;          /* the thread that called cmgfx_init: the only one that draws */
+    CRITICAL_SECTION wlock;  /* serializes calls from other threads */
+    HGLRC wctx[8];           /* contexts sharing objects with glrc, one per other thread */
+    int nwctx, wnext;
 } G;
+
+static __declspec(thread) HGLRC tls_ctx;
+
+/* Called at the start of a resource call: 0 on the main thread; on another thread makes a
+   shared context current (taking one from the pool on its first call) under the lock, 1. */
+static int worker_enter(void)
+{
+    if (GetCurrentThreadId() == G.main_tid)
+        return 0;
+    EnterCriticalSection(&G.wlock);
+    if (!tls_ctx) {
+        if (G.wnext < G.nwctx) {
+            tls_ctx = G.wctx[G.wnext++];
+            if (!wglMakeCurrent(G.hdc, tls_ctx))
+                LOG("thread %lu: wglMakeCurrent failed (%lu)\n", GetCurrentThreadId(), GetLastError());
+        } else {
+            LOG("thread %lu: no shared GL context left (%d in use)\n", GetCurrentThreadId(), G.nwctx);
+        }
+    }
+    return 1;
+}
+
+static void worker_leave(int w)
+{
+    if (!w)
+        return;
+    glFinish();
+    LeaveCriticalSection(&G.wlock);
+}
+
+static void ensure_fbo(cmgfx_texture *t)
+{
+    if (!t || !t->is_rt || t->fbo)
+        return;
+    p_glGenFramebuffers(1, &t->fbo);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
+    p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t->id, 0);
+    GLenum st = p_glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (st != GL_FRAMEBUFFER_COMPLETE)
+        LOG("framebuffer %ux%u incomplete (0x%x)\n", t->width, t->height, st);
+}
 
 static void flush(void);
 
@@ -483,7 +533,8 @@ cmgfx_texture *cmgfx_texture_create_raw(uint32_t width, uint32_t height, uint32_
         if (err) *err = CMGFX_ERR_FORMAT;
         return NULL;
     }
-    if (G.batch_active)
+    int w_ = worker_enter();
+    if (!w_ && G.batch_active)
         flush();
     cmgfx_texture *t = tex_new(width, height, levels, gcm_format);
     uint8_t *rgba = (uint8_t *)malloc((size_t)width * height * 4);
@@ -508,6 +559,7 @@ cmgfx_texture *cmgfx_texture_create_raw(uint32_t width, uint32_t height, uint32_
     } else {
         G.stats.local_bytes_in_use += need;
     }
+    worker_leave(w_);
     return t;
 }
 
@@ -553,15 +605,17 @@ static cmgfx_texture *rt_new(uint32_t w, uint32_t h, int *err)
     uint8_t *zero = (uint8_t *)calloc((size_t)w * h, 4);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, zero);
     free(zero);
-    p_glGenFramebuffers(1, &t->fbo);
-    p_glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
-    p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t->id, 0);
-    GLenum st = p_glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    if (st != GL_FRAMEBUFFER_COMPLETE) {
-        LOG("framebuffer %ux%u incomplete (0x%x)\n", w, h, st);
-        if (err) *err = CMGFX_ERR_SYSTEM;
-    }
     t->is_rt = 1;
+    if (GetCurrentThreadId() == G.main_tid) {
+        p_glGenFramebuffers(1, &t->fbo);
+        p_glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
+        p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t->id, 0);
+        GLenum st = p_glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        if (st != GL_FRAMEBUFFER_COMPLETE) {
+            LOG("framebuffer %ux%u incomplete (0x%x)\n", w, h, st);
+            if (err) *err = CMGFX_ERR_SYSTEM;
+        }
+    }
     t->bytes = w * h * 4;
     G.stats.local_bytes_in_use += t->bytes;
     return t;
@@ -574,6 +628,12 @@ cmgfx_texture *cmgfx_render_target_create(uint32_t w, uint32_t h, int *err)
         if (err) *err = CMGFX_ERR_STATE;
         return NULL;
     }
+    int w_ = worker_enter();
+    if (w_) {
+        cmgfx_texture *t = rt_new(w, h, err);
+        worker_leave(w_);
+        return t;
+    }
     if (G.batch_active)
         flush();
     cmgfx_texture *t = rt_new(w, h, err);
@@ -585,6 +645,18 @@ void cmgfx_texture_destroy(cmgfx_texture *t)
 {
     if (!tex_valid(t) || t == G.bb)
         return;
+    int w_ = worker_enter();
+    if (w_) {
+        /* FBO names belong to the main context: a render target's FBO is leaked here */
+        glDeleteTextures(1, &t->id);
+        G.stats.textures_alive--;
+        if (t->in_main) { G.stats.main_bytes_in_use -= t->bytes; G.stats.textures_in_main--; }
+        else G.stats.local_bytes_in_use -= t->bytes;
+        t->magic = 0;
+        free(t);
+        worker_leave(w_);
+        return;
+    }
     if (G.batch_active)
         flush();
     if (t == G.run_tex)
@@ -666,6 +738,7 @@ void cmgfx_config_defaults(cmgfx_config *c)
 static void apply_target(void)
 {
     cmgfx_texture *t = G.target ? G.target : G.bb;
+    ensure_fbo(t);
     p_glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
     G.target_w = t->width;
     G.target_h = t->height;
@@ -725,7 +798,22 @@ int cmgfx_init(const cmgfx_config *cfg)
     if (!pf || !SetPixelFormat(G.hdc, pf, &pfd))
         return CMGFX_ERR_SYSTEM;
     G.glrc = wglCreateContext(G.hdc);
-    if (!G.glrc || !wglMakeCurrent(G.hdc, G.glrc))
+    if (!G.glrc)
+        return CMGFX_ERR_SYSTEM;
+    G.main_tid = GetCurrentThreadId();
+    InitializeCriticalSection(&G.wlock);
+    for (int i = 0; i < (int)(sizeof(G.wctx) / sizeof(G.wctx[0])); i++) {
+        HGLRC c = wglCreateContext(G.hdc);
+        if (!c)
+            break;
+        if (!wglShareLists(G.glrc, c)) {
+            LOG("wglShareLists failed (%lu): resources can only be created on the main thread\n", GetLastError());
+            wglDeleteContext(c);
+            break;
+        }
+        G.wctx[G.nwctx++] = c;
+    }
+    if (!wglMakeCurrent(G.hdc, G.glrc))
         return CMGFX_ERR_SYSTEM;
 #define LOAD(ret, name, args) \
     p_##name = (PFN_##name)(void *)wglGetProcAddress(#name); \
@@ -964,7 +1052,9 @@ cmgfx_program *cmgfx_program_create(const void *src, uint32_t size, int *err)
     int len = (int)size;
     while (len > 0 && ((const char *)src)[len - 1] == 0)
         len--;                                  /* sizeof(string literal) includes the NUL */
+    int w_ = worker_enter();
     int rc = program_build(p, (const char *)src, len);
+    worker_leave(w_);
     if (rc != CMGFX_OK) {
         free(p);
         if (err) *err = rc;
@@ -977,6 +1067,14 @@ void cmgfx_program_destroy(cmgfx_program *p)
 {
     if (!p || p->magic != PROG_MAGIC || p == &G.default_prog)
         return;
+    if (GetCurrentThreadId() != G.main_tid) {
+        int w_ = worker_enter();
+        p_glDeleteProgram(p->prog);
+        worker_leave(w_);
+        p->magic = 0;
+        free(p);
+        return;
+    }
     if (G.program == p) {
         if (G.batch_active)
             flush();
@@ -1237,6 +1335,7 @@ int cmgfx_read_pixels(cmgfx_texture *rt, uint32_t x, uint32_t y, uint32_t w, uin
     cmgfx_texture *t = rt ? rt : G.bb;
     if (!tex_valid(t) || !t->is_rt || x + w > t->width || y + h > t->height)
         return CMGFX_ERR_ARG;
+    ensure_fbo(t);
     return read_fbo(t->fbo, x, y, w, h, out);
 }
 
