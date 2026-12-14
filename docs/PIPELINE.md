@@ -150,8 +150,12 @@ entry assembly (or of the XEX it came from).
    Content tree) to a Cg program, its GLSL form for the PC and the parameter map; with the PS3
    target the Cg is compiled by `cgcomp` in WSL ([BOOT.md](BOOT.md#effects)).
 3. Every other file under `Content` (data the game opens itself through `TitleContainer` or
-   `File`) is copied unchanged. XACT projects (`.xgs`, `.xsb`, `.xwb`) are left to the audio
-   tools.
+   `File`) is copied unchanged, except the XACT projects (`.xgs`, `.xsb`, `.xwb`).
+4. `tools/audio/build_audio.py` converts the XACT projects and the XNB SoundEffect / Song assets
+   for the mixer (`.cmgs`, `.cmsb`, `.cmwb`, `.cmsnd`, `.cmsong`; [AUDIO.md](AUDIO.md)) with an FFmpeg
+   that has the `xma2` decoder (`--ffmpeg`, `XNAPORT_FFMPEG`, `FFMPEG` or `PATH`; without one the
+   stage warns and the game runs silent). Decoded waves are cached in `cache\audio`; skipped while
+   the audio sources and FFmpeg are unchanged; `--no-audio` leaves it out.
 
 ### title
 
@@ -280,13 +284,42 @@ Verified on 2026-12-14 with Charlie Murder, from its XBLA package (LIVE, 388 MB)
 Not verified yet:
 
 * **Xbox Live Indie Games.** No Indie Game package was available on this PC. The scan handles
-  the layout described above (plain assemblies, `GameInfo.xml`); the extract and scan stages
-  were run on an extracted folder of the test corpus (`tests/games`: the RPG starter kit's
-  `RolePlayingGame.exe` + `RolePlayingGameDataXbox.dll` were found as entry and game assembly,
-  with default settings `XNAP84757`). Those corpus games do not compile completely yet (XNA
-  layer coverage: [API-COVERAGE.md](API-COVERAGE.md)) and have no built content.
+  the layout described above (plain assemblies, `GameInfo.xml`); folder inputs are tested with
+  the open-source games of the test corpus (below), which have no built content.
 * XNA 3.x Indie Games (reported by the scan; the XNA layer is 4.0 only); content embedded in
   assemblies as resources; `.pkg` installation on a console.
+
+Re-run on 2026-12-14 at 09:52 (commit `2452f95`: with real OS threads and the audio step)
+from the existing work folder, `--target all --run --autotest boot`: every stage ok (compile 13 s,
+content 60 s of which audio 58 s, PS3 game folder now 1,327 MB with 657 MB of decoded wave
+banks); PS3 run in RPCS3 reaches the first level (exit after frame 2400,
+55 s). The PC run passes its checks but draws nothing from the frames the game's loader threads
+prepare (the frame 2100 and 2400 screenshots are blank, `worldmap.glsl` fails to compile with an
+empty info log): Charlie Murder loads content on its own threads (`Loader`,
+`BackgroundTextureLoad`), which are now OS threads, and the PC backend's OpenGL context is
+current only on the main thread. The run now reports this kind of result as warnings (failed
+shaders or effects, unhandled exceptions, screenshots of at most 16 colours).
+
+### The test corpus as folder inputs (`tools/port_corpus.py`)
+
+```powershell
+python tools\port_corpus.py                                   # every built game, up to compile
+python tools\port_corpus.py --stages extract,scan,compile,content,title,build,package --update-status
+python tools\port_corpus.py --only gsm --stages extract,scan,compile,content,title,build
+```
+
+Each game of `tests/games/corpus.json` that `tests/games/build_corpus.ps1` has built goes through
+xnaport with the folder of its assemblies as the input (`<work>\xp-pipeline\corpus\<id>`, the
+managed tools built once in `corpus\tools`). The result per game (stages passed, the failing
+stage and its first error) goes to `corpus\corpus-status.json` and, with `--update-status`
+(or `--from-results` without running anything), to the game's `status` in `corpus.json`, which
+[API-COVERAGE.md](API-COVERAGE.md) shows; a status written by hand is kept. cil2c stops at the
+first API that the corlib or the XNA layer lacks, so a compile failure names one blocker at a
+time. On 2026-12-14 (commit `505dfae`): all 13 open-source games extract and scan; Game State
+Management and the 2D Particles sample compile, build and package for the PC (the particles
+program runs until its first `Content.Load`: the samples have no built content); the others
+stop at compile on `TitleContainer`, `XmlSerializer`, `DateTime + TimeSpan`, `DirectoryInfo`,
+`OperatingSystem`, `Texture2D.GetData<T>`, `ResourceManager`, `Object.Finalize` and `Model`.
 
 ## Replaced scripts
 

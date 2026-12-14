@@ -611,6 +611,38 @@ def collect_shots(shots_dir, dst):
     return out
 
 
+def blank_shots(shots):
+    """Screenshots with at most 16 colours (a cleared screen: nothing drawn, or drawing failed)."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return []
+    bad = []
+    for s in shots:
+        try:
+            if Image.open(s).convert("RGB").getcolors(16) is not None:
+                bad.append(os.path.basename(s))
+        except OSError:
+            pass
+    return bad
+
+
+def run_warnings(logtext, shots):
+    """Things a run can pass with that still mean something is wrong."""
+    w = []
+    for key in ("shader compile failed", "-> failed", "Unhandled exception", "texture upload failed"):
+        n = logtext.count(key)
+        if n:
+            first = next(line for line in logtext.splitlines() if key in line)
+            w.append("%d x '%s' (first: %s)" % (n, key, first.strip()[:160]))
+    b = blank_shots(shots)
+    if b:
+        w.append("blank screenshots (<= 16 colours): %s" % ", ".join(b))
+    for x in w:
+        log("  WARNING: " + x)
+    return w
+
+
 def check_expect(args, g, logtext):
     st = g.d["settings"]
     exp = st["expect"].get(args.autotest or "", []) if args.autotest else []
@@ -642,6 +674,8 @@ def run_pc(args, g, text, name):
         with open(lp, "w", encoding="utf-8", errors="replace") as out:
             p = subprocess.run([exe], cwd=title, env=env, stdout=out, stderr=subprocess.STDOUT, timeout=args.timeout)
         rc = p.returncode
+        if rc < 0 or rc > 0xFFFF:
+            rc = "0x%08X" % (rc & 0xFFFFFFFF)        # a Windows exception / NTSTATUS code
     except subprocess.TimeoutExpired:
         rc = "timeout"
     os.remove(os.path.join(title, "xna_autotest.txt"))
@@ -650,7 +684,8 @@ def run_pc(args, g, text, name):
     shots = collect_shots(os.path.join(title, "shots"), rd)
     log("exit %s after %.0f s, %d screenshots -> %s" % (rc, time.time() - t, len(shots), rd))
     ok = check_expect(args, g, text_log) and rc == 0
-    g.d.setdefault("runs", []).append({"target": "pc", "name": name, "dir": rd, "exit": rc, "ok": ok})
+    warn = run_warnings(text_log, shots)
+    g.d.setdefault("runs", []).append({"target": "pc", "name": name, "dir": rd, "exit": rc, "ok": ok, "warnings": warn})
     g.save()
     return ok
 
@@ -766,7 +801,7 @@ def run_ps3(args, g, text, name):
     log("  program end: %s" % ("cil2c: exit code 0 (TTY)" if "cil2c: exit code 0" in tty else
                                "game loop left, RPCS3 exit code 0" if finished else "NOT SEEN"))
     ok = check_expect(args, g, text_log + tty) and finished
-    run_rec = {"target": "ps3", "name": name, "dir": rd, "exit": rc, "ok": ok}
+    run_rec = {"target": "ps3", "name": name, "dir": rd, "exit": rc, "ok": ok, "warnings": run_warnings(text_log, shots)}
     if fatal:
         run_rec["fatal"] = fatal
     g.d.setdefault("runs", []).append(run_rec)
@@ -960,3 +995,5 @@ def print_summary(g, ran=None):
     for (tgt, name), r in sorted(last.items()):
         log("    last run %s/%s: %s, exit %s, %s%s" % (tgt, name, "PASS" if r.get("ok") else "FAIL", r.get("exit"),
                                                   r.get("dir"), ("  (" + r["fatal"] + ")") if r.get("fatal") else ""))
+        for w in r.get("warnings", []):
+            log("      warning: " + w)

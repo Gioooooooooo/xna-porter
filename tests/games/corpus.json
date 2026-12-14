@@ -26,7 +26,7 @@
       "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Platformer_4_0",
       "build": { "repo": "XNAGameStudio", "paths": [ "Samples/Platformer_4_0" ], "projects": [ "Samples/Platformer_4_0/Platformer/Platformer/Platformer (Xbox).csproj" ] },
       "assemblies": [ "{games}/build/platformer/Platformer.exe" ],
-      "status": ""
+      "status": "xnaport: extract, scan ok; compile fails, first error: unresolved type Microsoft.Xna.Framework.TitleContainer (used in Platformer.PlatformerGame::LoadNextLevel) (2026-12-14)"
     },
     {
       "id": "gsm",
@@ -36,7 +36,7 @@
       "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/GSMSample_4_0_WIN_XBOX",
       "build": { "repo": "XNAGameStudio", "paths": [ "Samples/GSMSample_4_0_WIN_XBOX" ], "projects": [ "Samples/GSMSample_4_0_WIN_XBOX/GameStateManagementSample/GameStateManagementSample (Xbox).csproj" ] },
       "assemblies": [ "{games}/build/gsm/GameStateManagementSample.exe" ],
-      "status": ""
+      "status": "xnaport: extract, scan, compile, content, title, build, package ok (2026-12-14)"
     },
     {
       "id": "rpg",
@@ -52,7 +52,7 @@
         ]
       },
       "assemblies": [ "{games}/build/rpg/RolePlayingGame.exe", "{games}/build/rpg/RolePlayingGameDataXbox.dll" ],
-      "status": ""
+      "status": "xnaport: extract, scan ok; compile fails, first error: unresolved type System.Xml.Serialization.XmlSerializer (used in RolePlaying.Session::.cctor) (2026-12-14)"
     },
     {
       "id": "blackjack",
@@ -65,7 +65,7 @@
         "projects": [ "Samples/CardsStarterKit_4_0/CardsFramework/CardsFramework(Xbox360).csproj", "Samples/CardsStarterKit_4_0/CardsGame/CardsGame/Blackjack(Xbox360).csproj" ]
       },
       "assemblies": [ "{games}/build/blackjack/Blackjack.exe", "{games}/build/blackjack/CardsFramework.dll" ],
-      "status": ""
+      "status": "xnaport: extract, scan ok; compile fails, first error: missing method System.DateTime::op_Addition (used in Blackjack.BlackjackCardGame::Deal) (2026-12-14)"
     },
     {
       "id": "netrumble",
@@ -75,7 +75,7 @@
       "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/NetRumble_4_0",
       "build": { "repo": "XNAGameStudio", "paths": [ "Samples/NetRumble_4_0" ], "projects": [ "Samples/NetRumble_4_0/NetRumble/NetRumbleXbox.csproj" ] },
       "assemblies": [ "{games}/build/netrumble/NetRumble.exe" ],
-      "status": ""
+      "status": "xnaport: extract, scan ok; compile fails, first error: unresolved type System.IO.DirectoryInfo (used in NetRumble.NetRumbleGame::.ctor) (2026-12-14)"
     },
     {
       "id": "spacewar",
@@ -85,7 +85,7 @@
       "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Spacewar_4_0",
       "build": { "repo": "XNAGameStudio", "paths": [ "Samples/Spacewar_4_0" ], "projects": [ "Samples/Spacewar_4_0/SpaceWarXbox.csproj" ] },
       "assemblies": [ "{games}/build/spacewar/SpaceWarXbox.exe" ],
-      "status": ""
+      "status": "xnaport: extract, scan ok; compile fails, first error: unresolved type System.OperatingSystem (used in Spacewar.SpacewarGame::Initialize) (2026-12-14)"
     },
     {
       "id": "particles",
@@ -95,7 +95,7 @@
       "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/ParticleSample_4_0",
       "build": { "repo": "XNAGameStudio", "paths": [ "Samples/ParticleSample_4_0" ], "projects": [ "Samples/ParticleSample_4_0/ParticleSample/ParticleSample (Xbox).csproj" ] },
       "assemblies": [ "{games}/build/particles/ParticleSample.exe" ],
-      "status": ""
+      "status": "xnaport: extract, scan, compile, content, title, build, package ok (2026-12-14)"
     },
     {
       "id": "perpixel",
@@ -105,7 +105,7 @@
       "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/PerPixelCollisionSample_4_0",
       "build": { "repo": "XNAGameStudio", "paths": [ "Samples/PerPixelCollisionSample_4_0" ], "projects": [ "Samples/PerPixelCollisionSample_4_0/PerPixelCollision/PerPixelCollision/PerPixelCollisionXbox.csproj" ] },
       "assemblies": [ "{games}/build/perpixel/PerPixelCollision.exe" ],
-      "status": ""
+      "status": "xnaport: extract, scan ok; compile fails, first error: missing method Microsoft.Xna.Framework.Graphics.Texture2D::GetData (used in PerPixelCollision.PerPixelCollisionGame::LoadContent) (2026-12-14)"
     },
     {
       "id": "inputreporter",
@@ -115,7 +115,7 @@
       "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/InputReporter_4_0",
       "build": { "repo": "XNAGameStudio", "paths": [ "Samples/InputReporter_4_0" ], "projects": [ "Samples/InputReporter_4_0/InputReporter/InputReporterXBox.csproj" ] },
       "assemblies": [ "{games}/build/inputreporter/InputReporter.exe" ],
-      "status": ""
+      "status": "xnaport: extract, scan ok; compile fails, first error: missing method System.Resources.ResourceManager::.ctor (used in InputReporter.InputReporterResources::get_ResourceManager) (2026-12-14)"
     },
     {
       "id": "primitives3d",
@@ -125,7 +125,7 @@
       "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/Primitives3DSample_4_0",
       "build": { "repo": "XNAGameStudio", "paths": [ "Samples/Primitives3DSample_4_0" ], "projects": [ "Samples/Primitives3DSample_4_0/Primitives3D/Primitives3DWindows.csproj" ] },
       "assemblies": [ "{games}/build/primitives3d/Primitives3D.exe" ],
-      "status": ""
+      "status": "xnaport: extract, scan ok; compile fails, first error: missing method System.Object::Finalize (used in Primitives3D.GeometricPrimitive::Finalize) (2026-12-14)"
     },
     {
       "id": "chasecamera",
@@ -135,7 +135,7 @@
       "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/ChaseCamera_4_0",
       "build": { "repo": "XNAGameStudio", "paths": [ "Samples/ChaseCamera_4_0" ], "projects": [ "Samples/ChaseCamera_4_0/ChaseCamera/ChaseCameraWindows.csproj" ] },
       "assemblies": [ "{games}/build/chasecamera/ChaseCamera.exe" ],
-      "status": ""
+      "status": "xnaport: extract, scan ok; compile fails, first error: unresolved type Microsoft.Xna.Framework.Graphics.Model (used in ChaseCameraSample.ChaseCameraGame::LoadContent) (2026-12-14)"
     },
     {
       "id": "skinning",
@@ -148,7 +148,7 @@
         "projects": [ "Samples/SkinningSample_4_0/SkinnedModel/SkinnedModelXbox.csproj", "Samples/SkinningSample_4_0/SkinningSample/SkinningSampleXbox.csproj" ]
       },
       "assemblies": [ "{games}/build/skinning/SkinningSample.exe", "{games}/build/skinning/SkinnedModel.dll" ],
-      "status": ""
+      "status": "xnaport: extract, scan ok; compile fails, first error: unresolved type Microsoft.Xna.Framework.Graphics.Model (used in SkinningSample.SkinningSampleGame::LoadContent) (2026-12-14)"
     },
     {
       "id": "bloom",
@@ -158,7 +158,7 @@
       "source": "https://github.com/SimonDarksideJ/XNAGameStudio/tree/archive/Samples/BloomSample_4_0",
       "build": { "repo": "XNAGameStudio", "paths": [ "Samples/BloomSample_4_0" ], "projects": [ "Samples/BloomSample_4_0/BloomPostprocess/BloomPostprocessXbox.csproj" ] },
       "assemblies": [ "{games}/build/bloom/BloomPostprocess.exe" ],
-      "status": ""
+      "status": "xnaport: extract, scan ok; compile fails, first error: unresolved type Microsoft.Xna.Framework.Graphics.Model (used in BloomPostprocess.BloomPostprocessGame::LoadContent) (2026-12-14)"
     }
   ]
 }
