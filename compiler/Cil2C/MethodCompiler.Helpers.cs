@@ -312,7 +312,12 @@ public sealed partial class MethodCompiler
                 }
             }
             bool virtualDispatch = virt && d.IsVirtual && !d.IsFinal && !m.Owner.Def.IsSealed;
-            if (virt && m.Owner.Def.IsInterface)
+            if (virt && Compiler.IsGvm(m) && (m.Owner.Def.IsInterface || virtualDispatch))
+            {
+                callee = C.GvmDispatcher(m);
+                thisArg = thisE;
+            }
+            else if (virt && m.Owner.Def.IsInterface)
             {
                 callee = $"(({FnPtrType(m)})cil_itf_lookup({thisE}, &{C.TD(m.Owner)})[{C.ItfIndex(m)}])";
                 thisArg = thisE;

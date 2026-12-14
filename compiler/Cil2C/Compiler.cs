@@ -366,8 +366,121 @@ public sealed partial class Compiler
         return changed;
     }
 
+    /// <summary>Methods in an interface's method table: generic methods are not there (they are
+    /// dispatched by a gvm_ function per instantiation, see GvmDispatcher).</summary>
     public List<MethodInst> InterfaceMethods(NamedType itf) =>
-        itf.Def.Methods.Where(m => !m.IsStatic && m.IsVirtual).Select(m => TS.Method(itf, m, null)).ToList();
+        itf.Def.Methods.Where(m => !m.IsStatic && m.IsVirtual && m.Arity == 0).Select(m => TS.Method(itf, m, null)).ToList();
+
+    // ------------------------------------------------------------------ generic virtual methods
+    // A virtual (or interface) method with its own type parameters has no vtable slot: every
+    // instantiation used by a virtual call gets a dispatcher gvm_<method>(this, args...) that
+    // compares the receiver's type descriptor with every constructed type that can receive the
+    // call and calls that type's implementation, instantiated with the same method arguments.
+    // The receiver set grows while the program is compiled; Closure() resolves it to a fixpoint.
+
+    readonly List<MethodInst> gvmOrder = new();
+    readonly Dictionary<MethodInst, List<(NamedType type, MethodInst impl)>> gvmTargets = new();
+    readonly Dictionary<MethodInst, HashSet<NamedType>> gvmSeen = new();
+
+    public static bool IsGvm(MethodInst m) => m.Def.Arity > 0 && m.Def.IsVirtual && !m.Def.IsStatic;
+
+    public string GvmDispatcher(MethodInst m)
+    {
+        if (!gvmTargets.ContainsKey(m))
+        {
+            CheckNotEmitting(m.Key);
+            gvmTargets[m] = new();
+            gvmSeen[m] = new();
+            gvmOrder.Add(m);
+        }
+        return "gvm_" + MethodName(m).Substring(2);
+    }
+
+    bool ResolveGvms()
+    {
+        bool changed = false;
+        foreach (var g in gvmOrder.ToList())
+            foreach (var t in tdOrder.ToList())
+            {
+                if (t is not NamedType n || !constructed.Contains(n) || n.Def.IsInterface) continue;
+                if (!gvmSeen[g].Add(n)) continue;
+                if (!IsSubtypeOf(n, g.Owner)) continue;
+                var impl = FindGvmImpl(n, g);
+                if (impl.Def.IsAbstract) continue;
+                RequireMethod(impl);
+                gvmTargets[g].Add((n, impl));
+                changed = true;
+            }
+        return changed;
+    }
+
+    bool IsSubtypeOf(NamedType n, NamedType target)
+    {
+        if (target.Def.IsInterface) return AllInterfaces(n).Contains(target);
+        for (var b = n; b != null; b = TS.BaseType(b)) if (b == target) return true;
+        return false;
+    }
+
+    /// <summary>Implementation of the generic virtual method g (closed method arguments) on type t.</summary>
+    public MethodInst FindGvmImpl(NamedType t, MethodInst g)
+    {
+        if (g.Owner.Def.IsInterface) return FindItfImpl(t, g.Owner, g);
+        var r = MostDerivedOverride(t, TS.Method(g.Owner, g.Def, null));
+        return TS.Method(r.Owner, r.Def, g.MArgs);
+    }
+
+    /// <summary>The override of virtual method m (open method arguments) that t's hierarchy ends
+    /// with: overrides from m's class down to t, stopping at a `new virtual` with the same signature.</summary>
+    MethodInst MostDerivedOverride(NamedType t, MethodInst m)
+    {
+        if (!m.Def.IsVirtual || m.Def.IsFinal) return m;
+        var chain = new List<NamedType>();
+        bool found = false;
+        for (var c = t; c != null; c = TS.BaseType(c))
+        {
+            if (c == m.Owner) { found = true; break; }
+            chain.Add(c);
+        }
+        if (!found) return m;
+        string key = TypeSystem.SigKey(m.Sig);
+        var res = m;
+        for (int i = chain.Count - 1; i >= 0; i--)
+            foreach (var md in chain[i].Def.Methods)
+            {
+                if (md.Name != m.Def.Name || md.IsStatic || !md.IsVirtual || md.Arity != m.Def.Arity) continue;
+                var cand = TS.Method(chain[i], md, null);
+                if (TypeSystem.SigKey(cand.Sig) != key) continue;
+                if (md.IsNewSlot) return res;
+                res = cand;
+            }
+        return res;
+    }
+
+    public string GvmPrototype(MethodInst g)
+    {
+        var ps = new List<string> { "void* a0" };
+        for (int i = 0; i < g.Sig.ParameterTypes.Length; i++) ps.Add($"{CType(g.Sig.ParameterTypes[i])} a{i + 1}");
+        return $"{Linkage}{CType(g.Sig.ReturnType)} gvm_{MethodName(g).Substring(2)}({string.Join(", ", ps)})";
+    }
+
+    string GvmBody(MethodInst g)
+    {
+        var o = new StringBuilder();
+        o.Append($"/* generic virtual dispatch: {MethodCompiler.Comment(Describe(g))}<{MethodCompiler.Comment(string.Join(",", g.MArgs.Select(a => ClrName(a))))}> */\n");
+        o.Append(GvmPrototype(g)).Append("\n{\n    const cil_type* t = ((cil_object*)cil_nullchk(a0))->type;\n");
+        string ret = CType(g.Sig.ReturnType);
+        string args = string.Concat(Enumerable.Range(1, g.Sig.ParameterTypes.Length).Select(i => $", a{i}"));
+        foreach (var (n, impl) in gvmTargets[g])
+        {
+            string self = TS.IsValueType(n) ? $"&(({BoxName(n)}*)a0)->v" : $"({ThisCType(impl)})a0";
+            string call = $"{MethodName(impl)}({self}{args})";
+            o.Append($"    if (t == &td_{Mangle.Type(n)}) ").Append(ret == "void" ? $"{{ {call}; return; }}\n" : $"return {call};\n");
+        }
+        o.Append("    cil_abstract_method();\n");
+        if (ret != "void") o.Append($"    {{ {ret} r; memset(&r, 0, sizeof(r)); return r; }}\n");
+        o.Append("}\n");
+        return o.ToString();
+    }
 
     public int ItfIndex(MethodInst im)
     {
@@ -385,6 +498,12 @@ public sealed partial class Compiler
     /// </summary>
     public MethodInst FindItfImpl(NamedType t, NamedType itf, MethodInst im)
     {
+        if (im.MArgs.Length > 0)
+        {
+            // generic interface method: find the open implementation, then its most derived override
+            var r = MostDerivedOverride(t, FindItfImpl(t, itf, TS.Method(im.Owner, im.Def, null)));
+            return TS.Method(r.Owner, r.Def, im.MArgs);
+        }
         for (var l = t; l != null; l = TS.BaseType(l))
         {
             var r = l.Def.M.MD;
@@ -423,6 +542,7 @@ public sealed partial class Compiler
     {
         if (m.Owner.Def.IsInterface) return FindItfImpl(t, m.Owner, m);
         if (!m.Def.IsVirtual) return m;
+        if (m.Def.Arity > 0) return FindGvmImpl(t, m);
         return GetVTable(t)[SlotOf(m)].Impl;
     }
 

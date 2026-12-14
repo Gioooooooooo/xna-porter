@@ -128,7 +128,12 @@ public sealed partial class MethodCompiler
     void LdVirtFtn(MethodInst m)
     {
         var o = Pop();
-        if (m.Owner.Def.IsInterface)
+        if (Compiler.IsGvm(m) && (m.Owner.Def.IsInterface || (!m.Def.IsFinal && !m.Owner.Def.IsSealed)))
+        {
+            E($"cil_nullchk({o.N});");
+            PushE(SK.I, C.TIntPtr, $"(intptr_t){C.GvmDispatcher(m)}");
+        }
+        else if (m.Owner.Def.IsInterface)
         {
             C.RequireTD(m.Owner);
             PushE(SK.I, C.TIntPtr, $"(intptr_t)cil_itf_lookup({o.N}, &{C.TD(m.Owner)})[{C.ItfIndex(m)}]");

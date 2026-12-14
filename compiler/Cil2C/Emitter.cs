@@ -31,7 +31,8 @@ public sealed partial class Compiler
                 RefPaths(n);
             }
             bool arraysChanged = EnableArrayInterfaces();
-            if (!arraysChanged && pending.Count == 0 && before == mentionedOrder.Count + tdOrder.Count + methodOrder.Count + thunkOrder.Count) break;
+            bool gvmsChanged = ResolveGvms();
+            if (!arraysChanged && !gvmsChanged && pending.Count == 0 && before == mentionedOrder.Count + tdOrder.Count + methodOrder.Count + thunkOrder.Count) break;
         }
     }
 
@@ -169,6 +170,7 @@ public sealed partial class Compiler
         o.Append("\n/* ---- method prototypes ---- */\n");
         foreach (var m in methodOrder) o.Append(Prototype(m, false)).Append(";\n");
         foreach (var m in thunkOrder) o.Append(ThunkHeader(m)).Append(";\n");
+        foreach (var g in gvmOrder) o.Append(GvmPrototype(g)).Append(";\n");
 
         if (Split)
         {
@@ -207,6 +209,13 @@ public sealed partial class Compiler
                 string ret = CType(m.Sig.ReturnType);
                 d.Append($"{ThunkHeader(m)} {{ {(ret == "void" ? "" : "return ")}{MethodName(m)}({string.Join(", ", argsList)}); }}\n");
             }
+            d.Append('\n');
+        }
+
+        if (gvmOrder.Count > 0)
+        {
+            d.Append("/* ---- generic virtual method dispatch ---- */\n");
+            foreach (var g in gvmOrder) d.Append(GvmBody(g));
             d.Append('\n');
         }
 

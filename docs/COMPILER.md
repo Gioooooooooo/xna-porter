@@ -22,7 +22,7 @@ flowchart LR
 | `compiler/Cil2C/` | the compiler (C#, .NET 9, `System.Reflection.Metadata` only) |
 | `runtime/` | the C runtime: `cil_runtime.h/.c` (types, exceptions, strings, formatting, arrays), `cil_gc.c` (collector), `cil_io.c` (files), `platform/` (the only OS-specific code) |
 | `bcl/corlib/` | `Cil2C.Corlib`, our replacement for mscorlib/System/System.Core, in C# |
-| `tests/cil2c/` | 19 test programs and the differential runner `run_tests.py` |
+| `tests/cil2c/` | test programs and the differential runner `run_tests.py` |
 | `ps3/cil2c-smoke/` | builds one test program for the PS3 and runs it in RPCS3 |
 
 ## Using it
@@ -49,7 +49,8 @@ C functions bound with `[RuntimeImport]` outside `runtime/`. `--split N` writes 
 files `<out>_NN.c` with the method bodies instead of one file; every symbol then has external
 linkage, and the C compiler can build the files in parallel (the game uses 24). Environment variables of a
 generated program: `CIL2C_GC_THRESHOLD=<bytes>` (collection threshold, default 4 MB),
-`CIL2C_GC_STATS=1` (print collector statistics at exit).
+`CIL2C_GC_STATS=1` (print collector statistics at exit), `CIL2C_UNBUFFERED=1` (unbuffered
+stdout: the output of a program that hangs is not lost).
 
 ## Design decisions
 
@@ -67,7 +68,14 @@ generated program: `CIL2C_GC_THRESHOLD=<bytes>` (collection threshold, default 4
   dictionaries, and `constrained.` calls and `EqualityComparer<T>.Default` resolve statically.
   Cost: code size (the 11_collections test is 1.6 MB of C). Sharing reference-type
   instantiations (`List<A>` and `List<B>` as one body) is a later size optimization.
-  Generic virtual methods are not supported (the game has none).
+* **Generic virtual methods** (virtual or interface methods with their own type parameters)
+  have no vtable or interface-table slot. Each instantiation that a virtual call, `ldvirtftn`
+  or delegate uses gets a dispatcher `gvm_<method>(this, args...)`: it compares the receiver's
+  type descriptor with every constructed type that can receive the call and calls that type's
+  override (found through the class chain, stopping at a `new virtual` with the same
+  signature, or through the interface map and explicit implementations), instantiated with
+  the same method arguments. Value-type receivers get the address of the boxed value. The
+  receiver sets grow while the program is compiled and are resolved to a fixpoint.
 * **Devirtualization:** `callvirt` of a method that is not virtual, `final`, or declared on a
   sealed type is a direct call (plus the null check `callvirt` implies).
 * **One C translation unit** per program: every method is `static`, so the C compiler can
@@ -144,12 +152,12 @@ open/separator/close, `_Y` SZ array of, `_W<rank>` multi-dimensional array of, `
 | `throw rethrow endfinally` | runtime `cil_throw`; see exceptions |
 | `ldtoken <field>` + `RuntimeHelpers.InitializeArray` | the field's RVA data is decoded at compile time from little-endian into a typed C array, so array initializers are correct on the big-endian PS3 |
 | `ldind.* stind.*`, `cpblk initblk` | typed pointer access, `memmove`/`memset` |
-| `volatile. unaligned. tail. readonly. nop` | ignored (single-threaded runtime: `volatile.` needs nothing yet) |
+| `volatile.` | the access goes through a `volatile` lvalue; acquire fence after a load, release fence before a store (`CIL_ACQUIRE_FENCE`/`CIL_RELEASE_FENCE`: a compiler barrier on x64, `lwsync` on the PPU) |
+| `unaligned. tail. readonly. nop` | ignored |
 
 Not supported (compile-time error naming the method and IL offset): exception filters
 (`when`), `calli`, `localloc`, `jmp`, `arglist`, `mkrefany`/`refanyval`, `ldtoken` of methods,
-generic virtual methods, explicit-layout structs, non-zero array lower bounds. The game uses
-none of them. `ldtoken` of a type (`typeof(T)`) pushes a `System.RuntimeTypeHandle` whose
+explicit-layout structs, non-zero array lower bounds. The game uses none of them. `ldtoken` of a type (`typeof(T)`) pushes a `System.RuntimeTypeHandle` whose
 `value` is the address of T's type descriptor; `Type.GetTypeFromHandle` reads its name.
 
 ### Delegates
@@ -204,19 +212,62 @@ EH0: ex0 = fr0.exc;                                         /* landing pad: disp
 ## Static constructors
 
 Types without `beforefieldinit` (an explicit `static Foo()`) get precise semantics: the check
-`if (!cc_T) ccr_T();` precedes every static method call and `newobj` from outside the type
+`if (cc_T != 1) ccr_T();` precedes every static method call and `newobj` from outside the type
 and every static field access. `beforefieldinit` types are initialized on first static field
-access. `ccr_T` sets the flag before running the constructor (recursion and cycles see the
-type as initialized, like .NET on one thread).
+access. `cc_T` is 0 (not run), 2 (running) or 1 (done). `ccr_T` takes the type's lock
+(`cil_cctor_begin`, a monitor keyed by the flag's address): the first thread runs the
+constructor, other threads wait until it is done, and a recursive access on the running thread
+sees the type as initialized, like .NET. A full fence precedes `cc_T = 1`. Two threads that
+initialize two types needing each other in opposite order deadlock (.NET detects this case).
+
+## Threads (`runtime/cil_threads.c`, `runtime/cil_gc.c`, `bcl/corlib/Threading.cs`)
+
+* `Thread.Start` creates an OS thread: `CreateThread` on Windows, pthreads on POSIX,
+  `sys_ppu_thread` (priority 1001, detached) on the PS3. Default stack: 8 MB reserved on the
+  PC, 4 MB on the PS3 (`CIL_THREAD_STACK_SIZE`; `new Thread(start, maxStackSize)` overrides).
+  The managed entry is the corlib's static `Thread.ThreadMain`, passed to C as a delegate's
+  function pointer. An exception escaping a thread ends the process like on .NET. The process
+  exits when `Main` returns and every foreground thread has finished.
+* On the PS3 the whole program runs on an 8 MB PPU thread (`cil_platform_main`; lv2 gives the
+  primary thread at most 1 MB).
+* `Monitor` (C# `lock`): monitor records live in 64 hash stripes, each with one mutex and one
+  condition variable, so the number of kernel objects is fixed (lv2 limits them). A record
+  exists while the lock is held or waited on. Re-entrant; `Wait` releases every recursion
+  level and restores it; `Pulse` releases the oldest waiter (FIFO queue), `PulseAll` all of
+  them; `TryEnter`/`Wait` timeouts; `SynchronizationLockException` when the caller does not
+  own the lock. Blocking happens in GC safe regions (below).
+* `Interlocked` maps to `cil_interlocked_*` (`_Interlocked*` intrinsics with MSVC, `__atomic`
+  builtins with GCC: `lwarx`/`stwcx.` with full fences on the PPU), including the generic
+  `Exchange<T>`/`CompareExchange<T>` (a `[RuntimeImport]` on a generic method).
+  `Thread.MemoryBarrier`, `Volatile.Read/Write` use a full fence.
+* `[ThreadStatic]` fields live in one generated struct `cil_tls` (`CIL_THREAD_LOCAL`); each
+  thread's block is a root.
+* Also: `Thread.Join(timeout)`, `IsAlive`, `ThreadState`, `Sleep`, `Yield`, `SpinWait`,
+  `SetProcessorAffinity` (Xbox 360 API; no effect), `WaitHandle`, `AutoResetEvent`,
+  `ManualResetEvent` (on `Monitor`), `ThreadPool.QueueUserWorkItem` (background workers, at
+  most two per processor).
 
 ## Garbage collector (`runtime/cil_gc.c`)
 
-* Non-moving mark and sweep. Each object is one `malloc` block on a linked list.
+* Non-moving mark and sweep. Each object is one `malloc` block; each thread links the objects
+  it allocates into its own list (its allocation context, no lock) and reports allocated bytes
+  to the global counter in 32 KB chunks. A collection merges the lists.
+* **Stop the world at safepoints.** The collecting thread sets `cil_gc_pending` and waits until
+  every other thread is parked or in a safe region. cil2c emits `CIL_GC_POLL()` (a load and a
+  branch) on every backward branch (`br`, conditional branches, `switch`, `leave`) and at the
+  entry of every method that calls, so a running thread reaches one soon; allocation polls too.
+  A parked thread has spilled its registers (`setjmp` + `__builtin_unwind_init`) into its own
+  frame. Blocking calls (`Thread.Sleep`, monitor waits, `Join`, waiting for the collector's
+  lock) run in **safe regions** (`cil_gc_enter_safe`/`cil_gc_leave_safe`): the thread records
+  its registers and stack top and does not touch the heap until it leaves, which waits for a
+  running collection to finish. lv2 has no signals, so stopping is cooperative on every target.
 * Roots: static fields (tables emitted by cil2c, value-type statics with their reference
-  offsets), slots registered with `cil_gc_add_root`, and the C stack, scanned
-  **conservatively** from the stack base recorded in `main` to the current stack pointer,
-  after `setjmp` + `__builtin_unwind_init` spill callee-saved registers. Interior pointers
-  (managed pointers into arrays/fields, `Span` pointers) keep their object alive.
+  offsets), slots registered with `cil_gc_add_root`, every thread's `Thread` object and
+  `[ThreadStatic]` block, and every thread's C stack, scanned **conservatively** from the
+  address recorded when it stopped (the collector: its current stack pointer) to the base
+  recorded when it started, plus the registers saved in its thread record for threads in a
+  safe region. Interior pointers (managed pointers into arrays/fields, `Span` pointers) keep
+  their object alive.
 * Heap objects are traced **precisely**: `cil_type.refs` lists the offsets of reference
   fields (including inside embedded structs); arrays of references and of structs with
   references are walked element by element. The offsets are emitted as sums of single-level
@@ -225,10 +276,9 @@ type as initialized, like .NET on one thread).
   misaligned reference aborts with the name of the type being traced.
 * A collection runs when the bytes allocated since the last one exceed max(threshold, live
   bytes). The tests run with a 256 KB threshold so that every test collects often.
-* Single-threaded today. Plan for threads: all PPU threads stop at safepoints (polls on
-  loop back-edges and in allocation; lv2 has no signals), each thread registers its stack
-  range, `cil_gc_alloc` takes a lock. Not implemented: finalizers, weak references, moving
-  or generations.
+  `CIL2C_GC_STATS=1` prints the number of collections and the total and longest pause.
+* Monitor records of objects that died are dropped after marking, before the sweep.
+* Not implemented: finalizers, weak references, moving or generations.
 
 ## Binding C# to C: `[RuntimeImport]` (stable interface for bcl/ and xna/)
 
@@ -277,6 +327,10 @@ static class Native
   `cil_string_from_utf8`, arrays with `cil_new_array`. Any allocation may collect. Object
   pointers held in C locals and parameters are safe (the stack is scanned); pointers stored in
   C globals or `malloc`ed memory are not roots unless registered with `cil_gc_add_root`.
+* Threads: C code that blocks (waits for a device, a file, a lock) while other threads may
+  allocate should do it between `cil_gc_enter_safe()` and `cil_gc_leave_safe()`, without
+  touching managed objects or throwing in between; otherwise a collection waits until it
+  returns. Threads the runtime did not start (`Thread.Start`) must not call into managed code.
 * To raise a managed exception from C: `cil_throw_kind(CIL_EX_...)` or
   `cil_throw(exception_object)`. These `longjmp`: do not hold C resources across them.
 * Calling managed code from C: through a delegate's `_methodPtr`/`_target` (see Delegates),
@@ -314,8 +368,7 @@ sequence as .NET for a given seed), exceptions with .NET's messages, `List<T>`,
 `Dictionary<K,V>` (with `Keys`/`Values` and struct enumerators, .NET enumeration order),
 `Queue<T>`, `Stack<T>`, `HashSet<T>`, comparers, `Array.Copy/Clear/IndexOf/Resize/Reverse/Sort`,
 `Collection<T>`, `ReadOnlyCollection<T>`, `Enumerable.Contains`, `TimeSpan`, `DateTime`
-(UtcNow/Ticks), `CultureInfo` (invariant), `Interlocked`, `Monitor` (no-ops), `Thread`
-(`Start` runs the body to completion on the calling thread; `Sleep`), file-based
+(UtcNow/Ticks), `CultureInfo` (invariant), `System.Threading` on OS threads (see Threads), file-based
 `ResourceManager` (`.resources` versions 1 and 2), minimal reflection (`Type`, `Assembly`,
 `MethodInfo.Invoke` of static members registered with `Cil2C.Runtime.ReflectionTable`),
 `Stream`/`MemoryStream`/`FileStream`/`File`/`Path`/`BinaryReader`/`BinaryWriter`/UTF-8
@@ -330,7 +383,7 @@ native program with `CIL2C_GC_THRESHOLD=262144` and compares stdout and exit cod
 C# language version 12: C# 13 turns `params` calls into `params ReadOnlySpan<T>` overloads
 backed by `[InlineArray]` structs, which cil2c does not lay out yet (the game is C# 3).
 
-Result on 2026-12-13: **38/38 passed** (19 programs x 2 configurations).
+Result on 2026-12-14: **44/44 passed** (22 programs x 2 configurations).
 
 | Test | Covers |
 | --- | --- |
@@ -353,6 +406,9 @@ Result on 2026-12-13: **38/38 passed** (19 programs x 2 configurations).
 | 17_interfaces | explicit implementations, re-implementation, interfaces on structs, `IComparable<T>` sorting |
 | 18_algorithms | game-like entity simulation (virtual Update, lists, dictionaries, floats), seeded Random, sieve, binary trees |
 | 19_io_misc | BinaryWriter/BinaryReader over files and MemoryStream, Path, TimeSpan, ObjectModel collections |
+| 20_threads | Thread start/join, re-entrant `lock`, `Interlocked`, producer/consumer with `Wait`/`PulseAll`, `SynchronizationLockException`, `TryEnter`/`Join` timeouts, `[ThreadStatic]`, volatile flag, events, `ThreadPool`, a type initializer raced by four threads, exceptions inside threads |
+| 21_gc_threads | six threads allocating through the 256 KB threshold while each keeps a tree, ring and list alive; a sleeping thread and a waiting thread hold objects across collections |
+| 22_generic_virtual | generic virtual methods: overrides at several levels, `new virtual` hiding, base calls, generic interface methods on classes and structs (boxed, constrained), explicit implementations, delegates (`ldvirtftn`), a `Load<T>` override |
 
 ## PS3
 
@@ -381,9 +437,9 @@ The whole program (game + corlib + XNA layer) compiles to 8,985 methods and 1,59
 descriptors; it builds with MSVC and `ppu-gcc` and runs ([BOOT.md](BOOT.md)).
 ## Known gaps and next steps
 
-1. **Threads**: real threads behind `Thread`, real `Monitor`, atomic `Interlocked`, GC
-   safepoints and per-thread stack registration, thread-local exception frames (already
-   `__thread`).
+1. Threads: thread priorities are not mapped to OS priorities; `Thread.Abort`/`Interrupt`
+   are not supported; monitors in a stripe share one condition variable (a release wakes every
+   waiter of that stripe, which re-checks its own monitor).
 2. `[InlineArray]` + `Unsafe`/`MemoryMarshal` intrinsics (C# 13 `params` spans), `Span<T>`
    indexers.
 3. Code size: share reference-type generic instantiations; interface dispatch is a linear

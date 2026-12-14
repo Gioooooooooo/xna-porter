@@ -67,8 +67,9 @@ namespace Microsoft.Xna.Framework.Content
             return p.Replace('\\', '/');
         }
 
-        // Not virtual (XNA's is): cil2c has no generic virtual methods, and the game never overrides it.
-        public T Load<T>(string assetName)
+        // Virtual as in XNA (games override it, e.g. for asset caching); cil2c dispatches generic
+        // virtual methods per instantiation (docs/COMPILER.md).
+        public virtual T Load<T>(string assetName)
         {
             if (assetName == null) throw new ArgumentNullException("assetName");
             if (disposed) throw new ObjectDisposedException("ContentManager");
